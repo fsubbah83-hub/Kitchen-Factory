@@ -710,17 +710,134 @@
     /* Header tabs: this admin page + link to the separate worker page */
     .view-tabs { display: flex; flex-wrap: wrap; gap: 6px; max-width: 760px; margin: 0 auto 10px; }
     .view-tab { padding: 7px 12px; border-radius: 8px; font-size: 0.82rem; font-weight: 700; color: #fff; text-decoration: none; background: rgba(255,255,255,0.16); border: 1px solid rgba(255,255,255,0.3); }
-    #tabAdmin { background: #fff; color: var(--accent-dark); }
+    .view-tab.active { background: #fff; color: var(--accent-dark); }
+    button.view-tab { font-family: inherit; cursor: pointer; line-height: inherit; }
+    .appr-count { display: inline-block; min-width: 18px; padding: 1px 6px; border-radius: 999px; background: #dc2626; color: #fff; font-size: 0.7rem; font-weight: 800; text-align: center; margin-left: 4px; }
+    .appr-count.zero { background: rgba(0, 0, 0, 0.28); }
+    .appr-help { font-size: 0.84rem; color: #57534e; margin: 0 0 10px 0; }
+    .appr-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+    .appr-status { font-size: 0.78rem; color: var(--muted); }
+    .appr-row { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; padding: 10px 0; border-top: 1px solid var(--border); }
+    .appr-row:first-of-type { border-top: 0; }
+    .appr-name { font-weight: 700; font-size: 0.98rem; }
+    .appr-meta { font-size: 0.78rem; color: var(--muted); margin-top: 2px; }
+    .appr-actions { display: flex; gap: 6px; }
+    .btn-approve { background: #16a34a; color: #ffffff; }
+    .btn-reject { background: #fee2e2; color: var(--danger); }
+    body.locked > header, body.locked > .container { display: none !important; }
+    #loginOverlay { display: none; position: fixed; inset: 0; z-index: 1000; background: linear-gradient(135deg, var(--accent-dark), var(--accent)); align-items: center; justify-content: center; padding: 16px; }
+    body.locked #loginOverlay { display: flex; }
+    .login-card { background: var(--surface); border-radius: 14px; padding: 22px; width: 100%; max-width: 360px; box-shadow: 0 12px 32px rgba(0, 0, 0, 0.25); display: flex; flex-direction: column; gap: 10px; }
+    .login-card h2 { margin: 0; font-size: 1.25rem; font-weight: 800; color: var(--accent-dark); }
+    .login-card p { margin: 0 0 4px 0; color: var(--muted); font-size: 0.88rem; }
+    .login-keep { display: flex; align-items: center; gap: 8px; font-size: 0.82rem; color: #44403c; }
+    .login-keep input { width: auto; }
+    .login-card input[type="password"] { width: 100%; padding: 10px 12px; border: 1px solid var(--border); border-radius: 8px; font-size: 0.92rem; font-family: inherit; background: var(--surface-alt); color: var(--text); outline: none; }
+    .login-card input[type="password"]:focus { border-color: var(--accent); background: #ffffff; }
+    .login-err { min-height: 1.1em; font-size: 0.82rem; font-weight: 600; color: var(--danger); }
   </style>
 </head>
-<body>
+<body class="locked">
 
   <div class="toast" id="toastBox" role="status" aria-live="polite"></div>
 
+  <!-- Admin sign-in: the whole page stays hidden (body.locked) until the correct user name and password are entered -->
+  <div id="loginOverlay" role="dialog" aria-modal="true" aria-labelledby="loginTitle">
+    <form class="login-card" id="loginForm" onsubmit="return doLogin(event)" autocomplete="on">
+      <h2 id="loginTitle">Kitchen Factory</h2>
+      <p>Admin sign in</p>
+      <input type="text" id="loginUser" name="username" placeholder="User name" autocomplete="username" autocapitalize="off" spellcheck="false" />
+      <input type="password" id="loginPass" name="password" placeholder="Password" autocomplete="current-password" />
+      <label class="login-keep"><input type="checkbox" id="loginKeep" checked /> Keep me signed in on this device</label>
+      <div class="login-err" id="loginErr" role="alert"></div>
+      <button type="submit" class="btn btn-primary" style="width:100%;">Sign in</button>
+    </form>
+  </div>
+  <script>
+  (function () {
+    // SHA-256 of  "<user name in lower case>\n<password>"  (the page never stores the password itself)
+    var AUTH_HASH = 'e0625d1a6d9d5974b271f60c64956045c515f23768c53872ed7031c766a550a0';
+    var AUTH_KEY = 'kf_admin_auth_v1';
+
+    function sha256hex(s) {
+      const rr = (v, a) => (v >>> a) | (v << (32 - a));
+      const bytes = Array.from(new TextEncoder().encode(s));
+      const bl = bytes.length * 8;
+      bytes.push(0x80);
+      while (bytes.length % 64 !== 56) bytes.push(0);
+      for (let i = 0; i < 4; i++) bytes.push(0);
+      for (let i = 3; i >= 0; i--) bytes.push((bl >>> (i * 8)) & 255);
+      const H = [], K = [];
+      const isP = (n) => { for (let i = 2; i * i <= n; i++) if (n % i === 0) return false; return true; };
+      for (let c = 2, pc = 0; pc < 64; c++) {
+        if (isP(c)) {
+          if (pc < 8) H[pc] = (Math.pow(c, 1 / 2) % 1) * 4294967296 | 0;
+          K[pc] = (Math.pow(c, 1 / 3) % 1) * 4294967296 | 0;
+          pc++;
+        }
+      }
+      const W = [];
+      for (let o = 0; o < bytes.length; o += 64) {
+        for (let i = 0; i < 64; i++) {
+          if (i < 16) W[i] = (bytes[o + i * 4] << 24) | (bytes[o + i * 4 + 1] << 16) | (bytes[o + i * 4 + 2] << 8) | bytes[o + i * 4 + 3];
+          else {
+            const w15 = W[i - 15], w2 = W[i - 2];
+            const s0 = rr(w15, 7) ^ rr(w15, 18) ^ (w15 >>> 3);
+            const s1 = rr(w2, 17) ^ rr(w2, 19) ^ (w2 >>> 10);
+            W[i] = (W[i - 16] + s0 + W[i - 7] + s1) | 0;
+          }
+        }
+        let [a, b, c, d, e, f, g, h] = H;
+        for (let i = 0; i < 64; i++) {
+          const S1 = rr(e, 6) ^ rr(e, 11) ^ rr(e, 25), ch = (e & f) ^ (~e & g), t1 = (h + S1 + ch + K[i] + W[i]) | 0;
+          const S0 = rr(a, 2) ^ rr(a, 13) ^ rr(a, 22), mj = (a & b) ^ (a & c) ^ (b & c), t2 = (S0 + mj) | 0;
+          h = g; g = f; f = e; e = (d + t1) | 0; d = c; c = b; b = a; a = (t1 + t2) | 0;
+        }
+        H[0] = (H[0] + a) | 0; H[1] = (H[1] + b) | 0; H[2] = (H[2] + c) | 0; H[3] = (H[3] + d) | 0;
+        H[4] = (H[4] + e) | 0; H[5] = (H[5] + f) | 0; H[6] = (H[6] + g) | 0; H[7] = (H[7] + h) | 0;
+      }
+      return H.map((x) => (x >>> 0).toString(16).padStart(8, '0')).join('');
+    }
+
+    function read(store) { try { return store.getItem(AUTH_KEY); } catch (e) { return null; } }
+    window.isAdminAuthed = function () { return read(localStorage) === AUTH_HASH || read(sessionStorage) === AUTH_HASH; };
+    function unlock() {
+      document.body.classList.remove('locked');
+      try { window.dispatchEvent(new Event('kf-admin-unlocked')); } catch (e) {}
+    }
+    window.doLogin = function (ev) {
+      if (ev && ev.preventDefault) ev.preventDefault();
+      var u = document.getElementById('loginUser').value.trim().toLowerCase();
+      var p = document.getElementById('loginPass').value;
+      var err = document.getElementById('loginErr');
+      if (sha256hex(u + '\n' + p) === AUTH_HASH) {
+        var keep = document.getElementById('loginKeep').checked;
+        try { (keep ? localStorage : sessionStorage).setItem(AUTH_KEY, AUTH_HASH); } catch (e) {}
+        document.getElementById('loginPass').value = '';
+        err.textContent = '';
+        unlock();
+      } else {
+        err.textContent = 'Wrong user name or password.';
+        document.getElementById('loginPass').value = '';
+        document.getElementById('loginPass').focus();
+      }
+      return false;
+    };
+    window.adminLogout = function () {
+      try { localStorage.removeItem(AUTH_KEY); sessionStorage.removeItem(AUTH_KEY); } catch (e) {}
+      location.reload();
+    };
+    if (window.isAdminAuthed()) unlock();
+  })();
+  </script>
+
+
   <header>
     <div class="view-tabs">
-      <span id="tabAdmin" class="view-tab">Kitchen Factory Orders Tracker</span>
+      <button type="button" id="tabAdmin" class="view-tab active" onclick="showView('orders')">Kitchen Factory Orders Tracker</button>
+      <button type="button" id="tabApprovals" class="view-tab" onclick="showView('approvals')">Approvals <span class="appr-count zero">0</span></button>
       <a id="tabSH" class="view-tab" href="selco_horizon.html" target="_blank" rel="noopener">Selco + Horizon &#8599;</a>
+      <button type="button" class="view-tab" onclick="adminLogout()" style="margin-left:auto;">Log out</button>
     </div>
     <div class="header-top">
       <div>
@@ -734,17 +851,16 @@
             class="cloud-room-input"
             value="kitchen-main"
             placeholder="Workspace / Room code"
-            aria-label="Online Workspace Code"
+            aria-label="Workspace Code (fixed)" readonly
           />
-          <button type="button" class="btn btn-cloud" onclick="applyWorkspaceCode()">Connect Room</button>
-          <button type="button" class="btn btn-cloud" onclick="copyWorkspaceCode()">Copy Code</button>
+          <button type="button" class="btn btn-cloud" onclick="showView('approvals')">Approve / Reject <span class="appr-count zero">0</span></button>
           <span class="save-indicator" id="cloudUserInfo" style="margin-top:0;"></span>
         </div>
       </div>
     </div>
   </header>
 
-  <div class="container">
+  <div class="container" id="ordersView">
     <div class="toolbar">
       <div class="date-box">
         <label for="workDate">Day:</label>
@@ -2818,5 +2934,155 @@ function kfMerge(state, inc) {
   const wait = setInterval(() => { if (currentDate) { clearInterval(wait); init(); } }, 500);
 })();
 </script>
+
+  <!-- Approvals tab: workers' devices ask for access here; the admin approves or rejects them -->
+  <div class="container" id="approvalsView" style="display:none;">
+    <div class="card">
+      <div class="card-title">Worker Access Requests</div>
+      <p class="appr-help">Send the worker the link to <strong>selco_horizon.html</strong>. The first time a device opens it, it asks for a name and waits here for you to <strong>Approve</strong> or <strong>Reject</strong> it. An approved device opens by itself within a few seconds; a rejected or blocked device is locked out.</p>
+      <div class="appr-toolbar">
+        <button type="button" class="btn btn-secondary" onclick="copyWorkerLink()">Copy worker link</button>
+        <span class="appr-status" id="approvalsStatus">Loading…</span>
+      </div>
+    </div>
+    <div id="approvalsList"></div>
+  </div>
+
+  <script>
+  (function () {
+    var SYNC_URL = 'https://script.google.com/macros/s/AKfycbzyt8A_pZDd5HoZ4jn84_rH4D1O7WiEu35D52-WjXkRjxrvr5iujPy6cBUuo4qcu79O9g/exec';
+    var SYNC_KEY = '2111995subbah';
+    var DAY = '2000-01-01';          // fixed holder "day" inside the separate access room
+    var busy = false, started = false, first = true, lastPending = 0, rows = [];
+
+    // Requests live in their own room (<room>-access) so they never mix with the orders
+    function room() { return String(typeof workspaceCode === 'string' ? workspaceCode : 'kitchen-main') + '-access'; }
+
+    async function call(body) {
+      var res = body
+        ? await fetch(SYNC_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(Object.assign({ key: SYNC_KEY, room: room() }, body)) })
+        : await fetch(SYNC_URL + '?key=' + encodeURIComponent(SYNC_KEY) + '&room=' + encodeURIComponent(room()));
+      var j = await res.json();
+      if (!j.ok) throw new Error(j.error || 'sync failed');
+      return j.state || {};
+    }
+
+    // request records are written by workers (never changed again); decision records are written only by the admin
+    function model(list) {
+      var decs = {};
+      list.forEach(function (o) { if (o && o.kind === 'decision') decs[o.deviceId] = o; });
+      return list.filter(function (o) { return o && o.kind === 'request'; }).map(function (r) {
+        var d = decs[r.deviceId];
+        return { r: r, dec: d || null, status: d && d.status ? d.status : 'pending' };
+      }).sort(function (a, b) { return (b.r.requestedAt || 0) - (a.r.requestedAt || 0); });
+    }
+
+    function fmt(ts) {
+      var d = new Date(Number(ts));
+      return isNaN(d.getTime()) ? '' : d.toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+    }
+    function deviceName(ua) {
+      ua = String(ua || '');
+      var os = /iPhone|iPad/.test(ua) ? 'iPhone/iPad' : /Android/.test(ua) ? 'Android' : /Windows/.test(ua) ? 'Windows' : /Mac OS/.test(ua) ? 'Mac' : /Linux/.test(ua) ? 'Linux' : 'Unknown device';
+      var br = /Edg\//.test(ua) ? 'Edge' : /Chrome\//.test(ua) ? 'Chrome' : /Firefox\//.test(ua) ? 'Firefox' : /Safari\//.test(ua) ? 'Safari' : '';
+      return os + (br ? ' · ' + br : '');
+    }
+
+    function rowHTML(x) {
+      var r = x.r, id = escapeHTML(r.deviceId), st = x.status;
+      var approve = '<button type="button" class="btn btn-approve" data-dev="' + id + '" data-st="approved">Approve</button>';
+      var reject = '<button type="button" class="btn btn-reject" data-dev="' + id + '" data-st="rejected">Reject</button>';
+      var block = '<button type="button" class="btn btn-reject" data-dev="' + id + '" data-st="rejected">Block</button>';
+      var btns = st === 'pending' ? approve + reject : st === 'approved' ? block : approve;
+      var when = x.dec ? ' · ' + (st === 'approved' ? 'approved ' : 'rejected ') + escapeHTML(fmt(x.dec.decidedAt)) : '';
+      return '<div class="appr-row"><div><div class="appr-name">' + escapeHTML(r.name || '(no name)') + '</div>' +
+        '<div class="appr-meta">' + escapeHTML(deviceName(r.ua)) + ' · code ' + escapeHTML(String(r.deviceId || '').slice(-4).toUpperCase()) +
+        ' · requested ' + escapeHTML(fmt(r.requestedAt)) + when + '</div></div><div class="appr-actions">' + btns + '</div></div>';
+    }
+    function sectionHTML(title, items) {
+      if (!items.length) return '';
+      return '<div class="card"><div class="card-title">' + title + ' (' + items.length + ')</div>' + items.map(rowHTML).join('') + '</div>';
+    }
+
+    function render() {
+      var host = document.getElementById('approvalsList');
+      if (!host) return;
+      var pend = rows.filter(function (x) { return x.status === 'pending'; });
+      var ok = rows.filter(function (x) { return x.status === 'approved'; });
+      var no = rows.filter(function (x) { return x.status === 'rejected'; });
+      host.innerHTML = rows.length
+        ? sectionHTML('Waiting for approval', pend) + sectionHTML('Approved', ok) + sectionHTML('Rejected', no)
+        : '<div class="empty-state">No requests yet. When a worker opens the link, their device appears here.</div>';
+      document.querySelectorAll('.appr-count').forEach(function (el) {
+        el.textContent = pend.length;
+        el.classList.toggle('zero', pend.length === 0);
+      });
+    }
+
+    function apply(state) {
+      rows = model((state.days || {})[DAY] || []);
+      var pending = rows.filter(function (x) { return x.status === 'pending'; }).length;
+      render();
+      if (!first && pending > lastPending) showToast('New worker access request');
+      lastPending = pending;
+      first = false;
+    }
+    function setStatus(t) { var el = document.getElementById('approvalsStatus'); if (el) el.textContent = t; }
+
+    async function refresh() {
+      if (busy || !window.isAdminAuthed || !window.isAdminAuthed()) return;
+      busy = true;
+      try {
+        apply(await call(null));
+        setStatus('Updated ' + new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' }));
+      } catch (e) { setStatus('Offline · will retry (' + e.message + ')'); }
+      busy = false;
+    }
+
+    async function decide(dev, status) {
+      var now = Date.now();
+      try {
+        apply(await call({ days: (function () { var d = {}; d[DAY] = [{ id: 'dec_' + dev, kind: 'decision', deviceId: dev, status: status, decidedAt: now, _u: now }]; return d; })(), deleted: {} }));
+        showToast(status === 'approved' ? 'Approved — the worker page opens within seconds' : 'Rejected — the worker is locked out');
+      } catch (e) { showToast('Could not save: ' + e.message); }
+    }
+
+    document.getElementById('approvalsList').addEventListener('click', function (e) {
+      var b = e.target.closest && e.target.closest('button[data-dev]');
+      if (b) decide(b.dataset.dev, b.dataset.st);
+    });
+
+    window.showView = function (v) {
+      var orders = document.getElementById('ordersView'), appr = document.getElementById('approvalsView');
+      var onAppr = v === 'approvals';
+      orders.style.display = onAppr ? 'none' : '';
+      appr.style.display = onAppr ? '' : 'none';
+      document.getElementById('tabAdmin').classList.toggle('active', !onAppr);
+      document.getElementById('tabApprovals').classList.toggle('active', onAppr);
+      if (onAppr) refresh();
+      window.scrollTo(0, 0);
+    };
+
+    window.copyWorkerLink = function () {
+      var url = new URL('selco_horizon.html', location.href).href;
+      var ta = document.createElement('textarea');
+      ta.value = url;
+      document.body.appendChild(ta);
+      ta.select();
+      try { document.execCommand('copy'); showToast('Worker link copied'); } catch (e) { showToast(url); }
+      document.body.removeChild(ta);
+    };
+
+    function start() {
+      if (started || !window.isAdminAuthed || !window.isAdminAuthed()) return;
+      started = true;
+      refresh();
+      setInterval(refresh, 5000);
+      document.addEventListener('visibilitychange', function () { if (!document.hidden) refresh(); });
+    }
+    window.addEventListener('kf-admin-unlocked', start);
+    start();
+  })();
+  </script>
 </body>
 </html>

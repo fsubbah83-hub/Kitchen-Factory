@@ -42,8 +42,16 @@ select{max-width:100%}
 .btn:active{opacity:.85}
 .missing{border-color:var(--danger)!important;background:#fef2f2!important;color:#1c1917!important}
 .empty{text-align:center;color:var(--muted);padding:28px 10px;font-size:.92rem}
-.toast{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom,0px));transform:translateX(-50%) translateY(20px);background:#1c1917;color:#fff;padding:10px 16px;border-radius:10px;font-size:.85rem;opacity:0;pointer-events:none;transition:.2s;max-width:90%;z-index:50}
+.toast{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom,0px));transform:translateX(-50%) translateY(20px);background:#1c1917;color:#fff;padding:10px 16px;border-radius:10px;font-size:.85rem;opacity:0;pointer-events:none;transition:.2s;max-width:90%;z-index:300}
 .toast.show{opacity:1;transform:translateX(-50%)}
+#gate{display:none;position:fixed;inset:0;z-index:200;background:var(--bg);align-items:center;justify-content:center;padding:20px}
+.gate-card{background:var(--surface);border:1px solid var(--border);border-radius:14px;padding:22px;max-width:380px;width:100%;text-align:center;box-shadow:0 12px 32px rgba(0,0,0,.12)}
+.gate-card h2{margin:0 0 8px;font-size:1.2rem;font-weight:800}
+.gate-card p{margin:0 0 14px;color:var(--muted);font-size:.9rem}
+.gate-card input{width:100%;padding:12px;border:1px solid var(--border);border-radius:8px;font:inherit;background:var(--alt);color:var(--text);margin-bottom:10px;outline:none}
+.gate-card .btn{width:100%}
+.gate-dev{font-size:.74rem;color:var(--muted);margin-top:12px}
+.gate-bad h2{color:var(--danger)}
 </style>
 </head>
 <body>
@@ -55,6 +63,7 @@ select{max-width:100%}
   <div id="list"></div>
 </div>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
+<div id="gate" role="dialog" aria-modal="true"></div>
 <script>
 const STAGE = 'Selco + Horizon';
 const DESTS = ['Drilling', '3 - Edge Banding', 'CNC 3'];
@@ -78,20 +87,23 @@ function checkDay() {
 
 let days = {}, dirtyDays = new Set(), sig = '', busy = false;
 const dest = {};
+let approved = false;
 
 function setStatus(t) { document.getElementById('demo').textContent = t; }
 document.getElementById('hdrSub').textContent = 'Orders of ' + SHOW_DAY + ' · start a color, choose the next destination, then press Finish';
 
-async function call(body) {
+async function call(body, room) {
+  const rm = room || ROOM;
   const res = body
-    ? await fetch(SYNC_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(Object.assign({ key: SYNC_KEY, room: ROOM }, body)) })
-    : await fetch(SYNC_URL + '?key=' + encodeURIComponent(SYNC_KEY) + '&room=' + encodeURIComponent(ROOM));
+    ? await fetch(SYNC_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(Object.assign({ key: SYNC_KEY, room: rm }, body)) })
+    : await fetch(SYNC_URL + '?key=' + encodeURIComponent(SYNC_KEY) + '&room=' + encodeURIComponent(rm));
   const j = await res.json();
   if (!j.ok) throw new Error(j.error || 'sync failed');
   return j.state;
 }
 
 async function sync() {
+  if (!approved) return;
   if (busy) return;
   checkDay();
   busy = true;
@@ -168,6 +180,7 @@ function deriveStation(cs) {
 }
 
 function act(kind, d, oid, i) {
+  if (!approved) return;
   const o = (days[d] || []).find((x) => x.id === oid), c = o && o.colors && o.colors[i];
   if (!c || !isStage(c.station)) return;
   const now = Date.now(), key = d + '|' + oid + '_' + i;
@@ -229,8 +242,95 @@ setInterval(() => {
 }, 4000);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) sync(); });
 
-render(true);
-sync();
+/* ===== Access control: the admin approves or rejects each device from the Approvals tab of the admin page ===== */
+const ACCESS_ROOM = ROOM + '-access', ACCESS_DAY = '2000-01-01';
+const DEV_KEY = 'kf_worker_device_v1', NAME_KEY = 'kf_worker_name_v1', CACHE_KEY = 'kf_worker_access_v1';
+const lsGet = (k) => { try { return localStorage.getItem(k); } catch (e) { return null; } };
+const lsSet = (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} };
+let deviceId = lsGet(DEV_KEY);
+if (!deviceId) { deviceId = 'w' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8); lsSet(DEV_KEY, deviceId); }
+const devCode = deviceId.slice(-4).toUpperCase();
+let accessBusy = false, gateState = '';
+
+function setGate(state, name) {
+  const g = document.getElementById('gate');
+  if (state === 'ok') { g.style.display = 'none'; gateState = 'ok'; return; }
+  g.style.display = 'flex';
+  if (gateState === state) return;
+  gateState = state;
+  const dev = '<div class="gate-dev">Device code: ' + esc(devCode) + '</div>';
+  let html;
+  if (state === 'name') {
+    html = '<h2>Request access</h2><p>Enter your name so the admin knows who is asking.</p>' +
+      '<input id="gateName" type="text" placeholder="Your name" maxlength="40" autocomplete="name" />' +
+      '<button type="button" class="btn" id="gateSend">Request access</button>' + dev;
+  } else if (state === 'pending') {
+    html = '<h2>Waiting for approval</h2><p>' + (name ? esc(name) + ', your' : 'Your') + ' request was sent to the admin. This page opens by itself as soon as it is approved.</p>' + dev;
+  } else if (state === 'rejected') {
+    html = '<h2>Access denied</h2><p>The admin did not give this device access. Please contact the admin.</p>' + dev;
+  } else {
+    html = '<h2>Checking access…</h2><p>Connecting to the server.</p>' + dev;
+  }
+  g.innerHTML = '<div class="gate-card' + (state === 'rejected' ? ' gate-bad' : '') + '">' + html + '</div>';
+  if (state === 'name') {
+    const input = document.getElementById('gateName'), send = document.getElementById('gateSend');
+    const submit = () => {
+      const v = input.value.trim();
+      if (!v) { toast('Enter your name first.'); input.focus(); return; }
+      lsSet(NAME_KEY, v);
+      setGate('pending', v);
+      checkAccess();
+    };
+    send.addEventListener('click', submit);
+    input.addEventListener('keydown', (e) => { if (e.key === 'Enter') submit(); });
+  }
+}
+
+function applyAccess(status, name) {
+  if (status === 'approved') {
+    if (!approved) { approved = true; setGate('ok'); sig = ''; render(true); sync(); }
+    return;
+  }
+  if (approved) {   // approval was withdrawn: lock the page and clear the orders from the screen
+    approved = false; days = {}; sig = ''; dirtyDays.clear();
+    document.getElementById('list').innerHTML = '';
+  }
+  if (status === 'rejected') setGate('rejected', name);
+  else if (status === 'pending' || name) setGate('pending', name);
+  else setGate('name');
+}
+
+async function checkAccess() {
+  if (accessBusy) return;
+  accessBusy = true;
+  try {
+    const name = lsGet(NAME_KEY) || '';
+    let st = await call(null, ACCESS_ROOM);
+    let list = (st.days || {})[ACCESS_DAY] || [];
+    if (name && !list.some((o) => o.id === 'req_' + deviceId)) {
+      const now = Date.now();
+      st = await call({ days: { [ACCESS_DAY]: [{ id: 'req_' + deviceId, kind: 'request', deviceId, name, requestedAt: now, ua: String(navigator.userAgent || '').slice(0, 160), _u: now }] }, deleted: {} }, ACCESS_ROOM);
+      list = (st.days || {})[ACCESS_DAY] || [];
+    }
+    const dec = list.find((o) => o.id === 'dec_' + deviceId);
+    const asked = list.some((o) => o.id === 'req_' + deviceId);
+    const status = dec && dec.status ? dec.status : (asked ? 'pending' : 'none');
+    lsSet(CACHE_KEY, status);
+    applyAccess(status, name);
+  } catch (e) {
+    // no connection: keep the last known answer; with none, keep waiting
+    const last = lsGet(CACHE_KEY), nm = lsGet(NAME_KEY);
+    if (last && nm) applyAccess(last, nm);
+    else if (!gateState) setGate('checking');
+  }
+  accessBusy = false;
+}
+
+if (lsGet(CACHE_KEY) === 'approved' && lsGet(NAME_KEY)) applyAccess('approved', lsGet(NAME_KEY));
+else setGate('checking');
+checkAccess();
+setInterval(checkAccess, 5000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) checkAccess(); });
 </script>
 </body>
 </html>
