@@ -2812,7 +2812,7 @@ function kfMerge(state, inc) {
   function init() {
     if (!SYNC_URL) { status('Local mode · Google Drive sync not configured'); return; }
     Object.keys(localStorage).filter((k) => k.indexOf(LS_PREFIX) === 0).forEach((k) => { const d = k.slice(LS_PREFIX.length); if (!meta[d]) stamp(d, 1); else dirty.add(d); });
-    sync(); setInterval(sync, 10000);
+    sync(); setInterval(sync, 4000);
     document.addEventListener('visibilitychange', () => { if (!document.hidden) sync(); });
   }
   const wait = setInterval(() => { if (currentDate) { clearInterval(wait); init(); } }, 500);
