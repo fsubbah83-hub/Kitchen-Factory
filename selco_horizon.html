@@ -47,7 +47,7 @@ select{max-width:100%}
 </style>
 </head>
 <body>
-<header><div class="wrap"><h1>Selco + Horizon</h1><p>Start a color, choose the next destination, then press Finish</p></div></header>
+<header><div class="wrap"><h1>Selco + Horizon</h1><p id="hdrSub">Start a color, choose the next destination, then press Finish</p></div></header>
 <div class="container">
   <div class="card">
     <div class="demo" id="demo" style="margin-top:0">Connecting to Google Drive…</div>
@@ -66,11 +66,13 @@ const iso = (d) => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, 
 const SYNC_URL = 'https://script.google.com/macros/s/AKfycbzyt8A_pZDd5HoZ4jn84_rH4D1O7WiEu35D52-WjXkRjxrvr5iujPy6cBUuo4qcu79O9g/exec';
 const SYNC_KEY = '2111995subbah';
 const ROOM = 'kitchen-main';   // must match the Workspace / Room code on the admin page
+const SHOW_DAY = '2026-12-17'; // the only admin day (order date) this page displays; change here to show another day
 
 let days = {}, dirtyDays = new Set(), sig = '', busy = false;
 const dest = {};
 
 function setStatus(t) { document.getElementById('demo').textContent = t; }
+document.getElementById('hdrSub').textContent = 'Orders of ' + SHOW_DAY + ' · start a color, choose the next destination, then press Finish';
 
 async function call(body) {
   const res = body
@@ -89,7 +91,7 @@ async function sync() {
   try {
     const body = sending.length ? { days: Object.fromEntries(sending.map((d) => [d, days[d] || []])), deleted: {} } : null;
     const st = await call(body);
-    Object.keys(st.days || {}).forEach((d) => { if (!dirtyDays.has(d)) days[d] = st.days[d]; });
+    Object.keys(st.days || {}).forEach((d) => { if (d === SHOW_DAY && !dirtyDays.has(d)) days[d] = st.days[d]; });
     setStatus('Synced ✓ · Google Drive · ' + new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' }));
   } catch (e) {
     sending.forEach((d) => dirtyDays.add(d));
@@ -106,7 +108,7 @@ function tasksOf(o) {
 }
 function entries() {
   const out = [];
-  Object.keys(days).sort().forEach((d) => (days[d] || []).forEach((o) => { if (tasksOf(o).length) out.push({ d, o }); }));
+  (days[SHOW_DAY] || []).forEach((o) => { if (tasksOf(o).length) out.push({ d: SHOW_DAY, o }); });
   return out;
 }
 function fmtElapsed(ms) {
@@ -124,7 +126,7 @@ function render(force) {
   if (!force && s === sig) return;
   sig = s;
   const host = document.getElementById('list');
-  if (!shown.length) { host.innerHTML = '<div class="empty">No colors are assigned to Selco + Horizon right now.</div>'; return; }
+  if (!shown.length) { host.innerHTML = '<div class="empty">No colors are assigned to Selco + Horizon on ' + SHOW_DAY + '.</div>'; return; }
   host.innerHTML = shown.map(({ d, o }) => {
     const multi = (o.colors || []).length > 1;
     const total = (o.sheetsCount !== '' && o.sheetsCount != null) ? o.sheetsCount : null;
