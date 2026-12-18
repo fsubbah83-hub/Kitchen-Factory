@@ -1,0 +1,220 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<title>Selco + Horizon</title>
+<meta name="claude:search" content="Selco + Horizon: operator page for one combined cabinet-factory stage (two machines). Shows each order's number, customer, due date, sheets, notes and its colors; the operator presses Start, then picks the next destination and presses Finish. Warm stone and amber look, like a shop-floor task board." />
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+<style>
+:root{--bg:#f5f5f4;--surface:#fff;--alt:#fafaf9;--border:#e7e5e4;--text:#1c1917;--muted:#78716c;--accent:#b45309;--accent-dark:#78350f;--done-bg:#dcfce7;--done:#166534;--pend-bg:#ffedd5;--pend:#9a3412;--danger:#dc2626;--note-bg:#fef3c7;--note:#92400e;color-scheme:light}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#1c1917;--surface:#292524;--alt:#1c1917;--border:#44403c;--text:#fafaf9;--muted:#a8a29e;--accent:#d97706;--accent-dark:#78350f;--done-bg:#14532d;--done:#bbf7d0;--pend-bg:#7c2d12;--pend:#fed7aa;--note-bg:#422006;--note:#fde68a;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#1c1917;--surface:#292524;--alt:#1c1917;--border:#44403c;--text:#fafaf9;--muted:#a8a29e;--accent:#d97706;--accent-dark:#78350f;--done-bg:#14532d;--done:#bbf7d0;--pend-bg:#7c2d12;--pend:#fed7aa;--note-bg:#422006;--note:#fde68a;color-scheme:dark}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+:root{padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+body{margin:0;font-family:'Inter',-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;background:var(--bg);color:var(--text);line-height:1.45;padding-bottom:40px}
+header{background:linear-gradient(135deg,var(--accent-dark),var(--accent));color:#fff;padding:16px;box-shadow:0 2px 10px rgba(0,0,0,.14)}
+.wrap{max-width:760px;margin:0 auto}
+h1{margin:0 0 4px;font-size:1.25rem;font-weight:800}
+header p{margin:0;font-size:.82rem;opacity:.92}
+.container{max-width:760px;margin:0 auto;padding:14px 12px}
+.card,.order{background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:14px;margin-bottom:12px}
+.bar{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.bar label{font-size:.85rem;font-weight:700;color:var(--muted)}
+input[type=date],select{padding:10px 12px;border:1px solid var(--border);border-radius:8px;font:inherit;font-size:.92rem;background:var(--alt);color:var(--text);outline:none}
+select{max-width:100%}
+.demo{font-size:.78rem;color:var(--note);background:var(--note-bg);border-radius:8px;padding:8px 10px;margin-top:10px}
+.oname{font-weight:800;font-size:1.05rem}.oname .num{color:var(--accent);margin-right:6px}
+.meta{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:.84rem;color:var(--muted);margin-top:4px}
+.note{margin-top:8px;font-size:.84rem;background:var(--note-bg);color:var(--note);border-radius:8px;padding:8px 10px}
+.units{margin-top:10px;border:1px solid var(--border);border-radius:10px;padding:10px;background:var(--alt)}
+.utitle{font-size:.76rem;font-weight:800;text-transform:uppercase;letter-spacing:.03em;color:var(--accent);margin-bottom:6px}
+.row{display:flex;flex-wrap:wrap;gap:8px;justify-content:space-between;align-items:center;padding:8px 0;border-top:1px solid var(--border)}
+.row:first-of-type{border-top:0}
+.ulabel{font-weight:700;font-size:.92rem}
+.umeta{display:flex;flex-wrap:wrap;gap:4px 10px;align-items:center;font-size:.8rem;color:var(--muted);margin-top:2px}
+.ctrl{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.badge{padding:2px 8px;border-radius:999px;font-size:.7rem;font-weight:700}
+.b-run{background:var(--done-bg);color:var(--done)}.b-wait{background:var(--pend-bg);color:var(--pend)}
+.timer{font-variant-numeric:tabular-nums;font-weight:700;color:var(--done)}
+.btn{padding:10px 16px;border:0;border-radius:8px;font:inherit;font-size:.9rem;font-weight:700;min-height:42px;cursor:pointer;background:var(--accent);color:#fff}
+.btn:active{opacity:.85}
+.missing{border-color:var(--danger)!important;background:#fef2f2!important;color:#1c1917!important}
+.empty{text-align:center;color:var(--muted);padding:28px 10px;font-size:.92rem}
+.toast{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom,0px));transform:translateX(-50%) translateY(20px);background:#1c1917;color:#fff;padding:10px 16px;border-radius:10px;font-size:.85rem;opacity:0;pointer-events:none;transition:.2s;max-width:90%;z-index:50}
+.toast.show{opacity:1;transform:translateX(-50%)}
+</style>
+</head>
+<body>
+<header><div class="wrap"><h1>Selco + Horizon</h1><p>Start a color, choose the next destination, then press Finish</p></div></header>
+<div class="container">
+  <div class="card">
+    <div class="bar"><label for="day">Day:</label><input type="date" id="day" /></div>
+    <div class="demo" id="demo">Connecting to Google Drive…</div>
+  </div>
+  <div id="list"></div>
+</div>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<script>
+const STAGE = 'Selco + Horizon';
+const DESTS = ['Drilling', '3 - Edge Banding', 'CNC 3'];
+const LS = 'kf_orders_day_';
+const isStage = (s) => /^(selco \+ horizon|selco|horizon)$/i.test(String(s || '').trim());
+const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const iso = (d) => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+
+const SYNC_URL = 'https://script.google.com/macros/s/AKfycbzyt8A_pZDd5HoZ4jn84_rH4D1O7WiEu35D52-WjXkRjxrvr5iujPy6cBUuo4qcu79O9g/exec';
+const SYNC_KEY = '2111995subbah';
+const ROOM = 'kitchen-main';   // must match the Workspace / Room code on the admin page
+
+let date = iso(new Date()), orders = [], sig = '', dirty = false, busy = false;
+const dest = {};
+
+function setStatus(t) { document.getElementById('demo').textContent = t; }
+
+async function call(body) {
+  const res = body
+    ? await fetch(SYNC_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(Object.assign({ key: SYNC_KEY, room: ROOM }, body)) })
+    : await fetch(SYNC_URL + '?key=' + encodeURIComponent(SYNC_KEY) + '&room=' + encodeURIComponent(ROOM));
+  const j = await res.json();
+  if (!j.ok) throw new Error(j.error || 'sync failed');
+  return j.state;
+}
+
+async function sync() {
+  if (busy) return;
+  busy = true;
+  const sending = dirty;
+  dirty = false;
+  try {
+    const st = await call(sending ? { days: { [date]: orders }, deleted: {} } : null);
+    if (!dirty) orders = (st.days && st.days[date]) || [];
+    setStatus('Synced ✓ · Google Drive · ' + new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' }));
+  } catch (e) {
+    if (sending) dirty = true;
+    setStatus('Offline · will retry (' + e.message + ')');
+  }
+  busy = false;
+  render(false);
+  if (dirty) setTimeout(sync, 300);
+}
+
+function tasksOf(o) {
+  const cs = Array.isArray(o.colors) ? o.colors : [];
+  return cs.map((c, i) => ({ c, i })).filter((t) => isStage(t.c.station));
+}
+function fmtElapsed(ms) {
+  const s = Math.max(0, Math.floor(ms / 1000)), p = (n) => String(n).padStart(2, '0'), h = Math.floor(s / 3600);
+  return (h ? h + ':' : '') + p(Math.floor((s % 3600) / 60)) + ':' + p(s % 60);
+}
+function toast(m) {
+  const t = document.getElementById('toast'); t.textContent = m; t.classList.add('show');
+  clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove('show'), 2400);
+}
+
+function render(force) {
+  const shown = orders.filter((o) => tasksOf(o).length > 0);
+  const s = date + '|' + shown.map((o) => [o.id, o.orderNumber, o.name, o.dueDate, o.notes, o.sheetsCount, tasksOf(o).map((t) => [t.i, t.c.color, t.c.sheets, t.c.wStart || 0].join(':')).join(',')].join('~')).join('|');
+  if (!force && s === sig) return;
+  sig = s;
+  const host = document.getElementById('list');
+  if (!shown.length) { host.innerHTML = '<div class="empty">No colors are assigned to Selco + Horizon for this day.</div>'; return; }
+  host.innerHTML = shown.map((o) => {
+    const multi = (o.colors || []).length > 1;
+    const total = (o.sheetsCount !== '' && o.sheetsCount != null) ? o.sheetsCount : null;
+    const rows = tasksOf(o).map(({ c, i }) => {
+      const key = o.id + '_' + i, run = Boolean(c.wStart), chosen = dest[key] || '';
+      const sh = (c.sheets !== '' && c.sheets != null) ? `<span><strong>Sheets:</strong> ${esc(c.sheets)}</span>` : '';
+      const opts = '<option value="">Next destination (required)</option>' + DESTS.map((d) => `<option ${chosen === d ? 'selected' : ''}>${esc(d)}</option>`).join('');
+      return `<div class="row"><div><div class="ulabel">${multi ? 'Color ' + (i + 1) + ': ' : ''}${esc(c.color || 'Color ' + (i + 1))}</div>
+        <div class="umeta">${sh}${run ? `<span class="timer" data-s="${c.wStart}">${fmtElapsed(Date.now() - c.wStart)}</span><span class="badge b-run">Running</span>` : '<span class="badge b-wait">Waiting</span>'}</div></div>
+        <div class="ctrl">${run
+          ? `<select id="d_${esc(key)}" data-key="${esc(key)}" aria-label="Next destination">${opts}</select><button class="btn" data-act="finish" data-o="${esc(o.id)}" data-i="${i}">&#9632; Finish</button>`
+          : `<button class="btn" data-act="start" data-o="${esc(o.id)}" data-i="${i}">&#9654; Start</button>`}</div></div>`;
+    }).join('');
+    return `<div class="order"><div class="oname">${o.orderNumber ? `<span class="num">#${esc(o.orderNumber)}</span>` : ''}${esc(o.name)}</div>
+      <div class="meta">${o.dueDate ? `<span><strong>Due:</strong> ${esc(o.dueDate)}</span>` : ''}${total !== null ? `<span><strong>${multi ? 'Total Sheets' : 'Sheets'}:</strong> ${esc(total)}</span>` : ''}</div>
+      ${o.notes ? `<div class="note"><strong>Notes:</strong> ${esc(o.notes)}</div>` : ''}
+      <div class="units"><div class="utitle">Colors &amp; Sheets Breakdown</div>${rows}</div></div>`;
+  }).join('');
+}
+
+function deriveStation(cs) {
+  const u = Array.from(new Set(cs.map((c) => c.station).filter(Boolean)));
+  if (u.length === 1) return u[0];
+  const act = u.filter((s) => s !== 'Storage' && s !== 'Receiving & Distribution');
+  if (act.length === 1) return act[0];
+  if (act.length > 1) return act.length + ' Stations';
+  const ns = u.filter((s) => s !== 'Storage');
+  return ns.length ? ns[0] : 'Storage';
+}
+
+async function act(kind, oid, i) {
+  const o = orders.find((x) => x.id === oid), c = o && o.colors && o.colors[i];
+  if (!c || !isStage(c.station)) return;
+  const now = Date.now();
+  if (kind === 'start') {
+    if (c.wStart) return;
+    c.wStart = now; c.wEnd = null;
+    if (!o.isTimerRunning) { o.isTimerRunning = true; o.activeStageStartedAt = now; }
+    toast('Started ' + (c.color || 'Color ' + (i + 1)));
+  } else {
+    const key = oid + '_' + i, sel = document.getElementById('d_' + key), d = (sel && sel.value) || dest[key] || '';
+    if (!c.wStart) return;
+    if (DESTS.indexOf(d) === -1) {
+      toast('Choose the next destination before pressing Finish.');
+      if (sel) { sel.classList.add('missing'); sel.focus(); }
+      return;
+    }
+    c.workLog = (c.workLog || []).concat([{ stage: STAGE, start: c.wStart, end: now, dest: d }]);
+    c.wEnd = now; c.wStart = null;
+    c.station = d;
+    c.stageHistory = (c.stageHistory && c.stageHistory.length ? c.stageHistory : [STAGE]).concat([d]);
+    c.status = 'Not done yet';
+    const prev = o.station, next = deriveStation(o.colors);
+    if (prev !== next && o.isTimerRunning && o.activeStageStartedAt) {
+      o.stageDurations = Object.assign({}, o.stageDurations);
+      o.stageDurations[prev] = (Number(o.stageDurations[prev]) || 0) + Math.max(0, now - Number(o.activeStageStartedAt));
+      o.isTimerRunning = false; o.activeStageStartedAt = null;
+    }
+    o.station = next;
+    o.stageHistory = (o.stageHistory || []).concat(o.stageHistory && o.stageHistory[o.stageHistory.length - 1] === d ? [] : [d]);
+    delete dest[key];
+    toast((c.color || 'Color ' + (i + 1)) + ' sent to ' + d);
+  }
+  o._u = now;
+  const cu = (o._cu || []).slice();
+  while (cu.length < o.colors.length) cu.push(0);
+  cu[i] = now; o._cu = cu;
+  dirty = true;
+  render(true);
+  sync();
+}
+
+document.getElementById('list').addEventListener('click', (e) => {
+  const b = e.target.closest && e.target.closest('button[data-act]');
+  if (b) act(b.dataset.act, b.dataset.o, Number(b.dataset.i));
+});
+document.getElementById('list').addEventListener('change', (e) => {
+  if (e.target.dataset && e.target.dataset.key) { dest[e.target.dataset.key] = e.target.value; e.target.classList.remove('missing'); }
+});
+const dayEl = document.getElementById('day');
+dayEl.value = date;
+dayEl.addEventListener('change', () => { if (dayEl.value) { date = dayEl.value; orders = []; sig = ''; render(true); sync(); } });
+
+setInterval(() => {
+  document.querySelectorAll('[data-s]').forEach((el) => { el.textContent = fmtElapsed(Date.now() - Number(el.dataset.s)); });
+}, 1000);
+setInterval(() => {
+  const ae = document.activeElement;
+  if (ae && ae.tagName === 'SELECT') return;
+  sync();
+}, 4000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) sync(); });
+
+render(true);
+sync();
+</script>
+</body>
+</html>

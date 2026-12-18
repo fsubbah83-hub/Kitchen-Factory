@@ -1,0 +1,2822 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#78350f" />
+  <title>Kitchen Factory Orders Tracker</title>
+  <meta name="claude:search" content="Kitchen Factory Orders Tracker: a production order tracker for a cabinet factory. Add orders by name and station, add colors and sheets per station, mark orders done, roll over to the next day and send an end-of-day report to WhatsApp. Syncs through Google Drive with a separate Selco + Horizon worker page. Warm stone and amber look; works like a shop-floor task board." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <style>
+    /* Design system tokens matching the warm stone & amber factory theme */
+    :root {
+      --bg: #f5f5f4;
+      --surface: #ffffff;
+      --surface-alt: #fafaf9;
+      --border: #e7e5e4;
+      --text: #1c1917;
+      --muted: #78716c;
+      --accent: #b45309;
+      --accent-dark: #78350f;
+      --accent-light: #fef3c7;
+      --done-bg: #dcfce7;
+      --done-text: #166534;
+      --pending-bg: #ffedd5;
+      --pending-text: #9a3412;
+      --danger: #dc2626;
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    body {
+      margin: 0;
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      padding-bottom: 56px;
+      line-height: 1.45;
+      overflow-x: hidden;
+    }
+
+    /* Sticky amber gradient header */
+    header {
+      background: linear-gradient(135deg, var(--accent-dark), var(--accent));
+      color: #fff;
+      padding: 16px;
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      box-shadow: 0 2px 10px rgba(0, 0, 0, 0.14);
+    }
+
+    .header-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 10px;
+      max-width: 760px;
+      margin: 0 auto;
+    }
+
+    header h1 {
+      margin: 0 0 4px 0;
+      font-size: 1.25rem;
+      font-weight: 800;
+    }
+
+    header p {
+      margin: 0;
+      font-size: 0.82rem;
+      opacity: 0.92;
+    }
+
+    .save-indicator {
+      font-size: 0.76rem;
+      color: #fde68a;
+      margin-top: 5px;
+      font-weight: 500;
+    }
+
+    .cloud-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px;
+      margin-top: 8px;
+    }
+
+    .cloud-room-input {
+      background: rgba(255, 255, 255, 0.16);
+      border: 1px solid rgba(255, 255, 255, 0.35);
+      color: #ffffff;
+      padding: 5px 9px;
+      border-radius: 7px;
+      font-size: 0.78rem;
+      font-weight: 600;
+      width: auto;
+      min-width: 145px;
+      max-width: 210px;
+      outline: none;
+    }
+
+    .cloud-room-input::placeholder {
+      color: rgba(255, 255, 255, 0.72);
+    }
+
+    .cloud-room-input:focus {
+      background: rgba(255, 255, 255, 0.24);
+      border-color: #fde68a;
+    }
+
+    .btn-cloud {
+      background: rgba(255, 255, 255, 0.18);
+      color: #ffffff;
+      border: 1px solid rgba(255, 255, 255, 0.35);
+      padding: 5px 10px;
+      min-height: 30px;
+      font-size: 0.76rem;
+      border-radius: 7px;
+    }
+
+    .btn-cloud:hover {
+      background: rgba(255, 255, 255, 0.28);
+    }
+
+    .container {
+      max-width: 760px;
+      width: 100%;
+      margin: 0 auto;
+      padding: 14px 12px;
+    }
+
+    .toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      background: var(--surface);
+      padding: 12px;
+      border-radius: 12px;
+      border: 1px solid var(--border);
+      margin-bottom: 12px;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .date-box {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex: 1;
+      min-width: 170px;
+    }
+
+    .date-box label {
+      font-size: 0.85rem;
+      font-weight: 700;
+      color: var(--muted);
+      white-space: nowrap;
+    }
+
+    input[type="date"],
+    input[type="text"],
+    input[type="number"],
+    select {
+      width: 100%;
+      padding: 10px 12px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      font-size: 0.92rem;
+      font-family: inherit;
+      background: var(--surface-alt);
+      color: var(--text);
+      outline: none;
+    }
+
+    input:focus,
+    select:focus {
+      border-color: var(--accent);
+      background: #ffffff;
+    }
+
+    .btn {
+      padding: 10px 14px;
+      border: none;
+      border-radius: 8px;
+      font-size: 0.88rem;
+      font-weight: 600;
+      font-family: inherit;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      min-height: 40px;
+      transition: opacity 0.15s ease, background-color 0.15s ease;
+    }
+
+    .btn:active {
+      opacity: 0.85;
+    }
+
+    .btn-primary {
+      background: var(--accent);
+      color: #ffffff;
+    }
+
+    .btn-primary:hover {
+      background: var(--accent-dark);
+    }
+
+    .btn-secondary {
+      background: var(--accent-light);
+      color: var(--accent-dark);
+      border: 1px solid #fde68a;
+    }
+
+    .btn-whatsapp {
+      background: #16a34a;
+      color: #ffffff;
+      width: 100%;
+      font-size: 0.98rem;
+      padding: 12px;
+    }
+
+    .btn-outline {
+      background: #ffffff;
+      color: var(--text);
+      border: 1px solid var(--border);
+    }
+
+    .btn-outline:hover {
+      background: var(--surface-alt);
+    }
+
+    .backup-bar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 6px;
+      width: 100%;
+    }
+
+    .backup-bar .btn {
+      flex: 1;
+      min-width: 150px;
+    }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 14px;
+      margin-bottom: 12px;
+    }
+
+    .card-title {
+      font-size: 0.96rem;
+      font-weight: 700;
+      margin: 0 0 10px 0;
+      color: var(--accent-dark);
+    }
+
+    .form-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+    }
+
+    .form-full {
+      grid-column: 1 / -1;
+    }
+
+    @media (max-width: 520px) {
+      .form-grid {
+        grid-template-columns: 1fr;
+      }
+      .toolbar {
+        flex-direction: column;
+        align-items: stretch;
+      }
+    }
+
+    .stats {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+      margin-bottom: 12px;
+    }
+
+    .stat-box {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px 8px;
+      text-align: center;
+    }
+
+    .stat-num {
+      font-size: 1.25rem;
+      font-weight: 800;
+      color: var(--accent-dark);
+    }
+
+    .stat-lbl {
+      font-size: 0.75rem;
+      color: var(--muted);
+      margin-top: 2px;
+      font-weight: 500;
+    }
+
+    .filter-bar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 10px;
+    }
+
+    .filter-bar select,
+    .filter-bar input {
+      flex: 1;
+      min-width: 170px;
+    }
+
+    .order-item {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 12px 14px;
+      margin-bottom: 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .order-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 8px;
+    }
+
+    .order-name {
+      font-weight: 700;
+      font-size: 1rem;
+      color: var(--text);
+    }
+
+    .order-meta {
+      font-size: 0.84rem;
+      color: var(--muted);
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-top: 3px;
+    }
+
+    .order-note {
+      font-size: 0.85rem;
+      color: #44403c;
+      background: var(--surface-alt);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 7px 10px;
+    }
+
+    .color-units-panel {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      margin-top: 6px;
+      background: var(--surface-alt);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px;
+    }
+
+    .color-units-title {
+      font-size: 0.78rem;
+      font-weight: 700;
+      color: var(--accent-dark);
+    }
+
+    .color-unit-row {
+      background: #ffffff;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 8px 10px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .color-unit-info {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      min-width: 140px;
+      flex: 1;
+    }
+
+    .color-unit-label {
+      font-size: 0.84rem;
+      font-weight: 700;
+      color: var(--text);
+    }
+
+    .color-unit-meta {
+      font-size: 0.76rem;
+      color: var(--muted);
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      align-items: center;
+    }
+
+    .color-unit-path {
+      font-size: 0.74rem;
+      color: #57534e;
+    }
+
+    .color-unit-controls {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      min-width: 175px;
+      flex: 1;
+      max-width: 280px;
+      flex-wrap: wrap;
+    }
+
+    .color-unit-controls select {
+      padding: 6px 8px;
+      font-size: 0.82rem;
+      min-height: 36px;
+      background: var(--surface-alt);
+    }
+
+    .station-done-check {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      font-size: 0.78rem;
+      font-weight: 700;
+      color: var(--done-text);
+      background: var(--done-bg);
+      border: 1px solid #bbf7d0;
+      padding: 5px 8px;
+      border-radius: 8px;
+      cursor: pointer;
+      white-space: nowrap;
+      user-select: none;
+    }
+
+    .station-done-check input[type="checkbox"] {
+      width: 15px;
+      height: 15px;
+      margin: 0;
+      cursor: pointer;
+      accent-color: #16a34a;
+    }
+
+    .inline-add-unit {
+      display: grid;
+      grid-template-columns: 1.4fr 0.8fr auto;
+      gap: 6px;
+      margin-top: 4px;
+    }
+
+    @media (max-width: 520px) {
+      .inline-add-unit {
+        grid-template-columns: 1fr;
+      }
+      .color-unit-controls {
+        max-width: none;
+        width: 100%;
+      }
+    }
+
+    .stage-timers {
+      font-size: 0.8rem;
+      color: #57534e;
+      background: #fafaf9;
+      border: 1px dashed #d6d3d1;
+      border-radius: 8px;
+      padding: 8px 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+
+    .stage-timer-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .live-pill {
+      background: #fef3c7;
+      color: #92400e;
+      font-weight: 700;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 0.72rem;
+    }
+
+    .paused-pill {
+      background: #e7e5e4;
+      color: #44403c;
+      font-weight: 700;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 0.72rem;
+    }
+
+    .timer-controls {
+      display: flex;
+      gap: 6px;
+      margin-top: 4px;
+    }
+
+    .btn-timer-start {
+      background: #15803d;
+      color: #ffffff;
+      padding: 6px 10px;
+      font-size: 0.78rem;
+      flex: 1;
+      min-height: 34px;
+    }
+
+    .btn-timer-stop {
+      background: #b45309;
+      color: #ffffff;
+      padding: 6px 10px;
+      font-size: 0.78rem;
+      flex: 1;
+      min-height: 34px;
+    }
+
+    .auto-timer-toggle {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 0.76rem;
+      color: #44403c;
+      padding-top: 4px;
+      border-top: 1px solid #e7e5e4;
+    }
+
+    .auto-timer-toggle label {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      cursor: pointer;
+      font-weight: 600;
+    }
+
+    .badge {
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 0.76rem;
+      font-weight: 700;
+      white-space: nowrap;
+    }
+
+    .badge-done {
+      background: var(--done-bg);
+      color: var(--done-text);
+    }
+
+    .badge-pending {
+      background: var(--pending-bg);
+      color: var(--pending-text);
+    }
+
+    .order-completed-stamp {
+      font-size: 0.78rem;
+      font-weight: 700;
+      color: #166534;
+      background: #dcfce7;
+      border: 1px solid #bbf7d0;
+      border-radius: 8px;
+      padding: 6px 10px;
+    }
+
+    .order-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      border-top: 1px solid var(--border);
+      padding-top: 8px;
+      align-items: center;
+    }
+
+    .order-actions select {
+      padding: 7px 10px;
+      font-size: 0.85rem;
+      flex: 1;
+      min-width: 160px;
+      min-height: 38px;
+    }
+
+    .btn-del {
+      background: #fee2e2;
+      color: var(--danger);
+      padding: 7px 12px;
+      font-size: 0.84rem;
+      min-height: 38px;
+    }
+
+    .empty-state {
+      text-align: center;
+      padding: 28px 16px;
+      color: var(--muted);
+      background: var(--surface);
+      border-radius: 12px;
+      border: 1px dashed var(--border);
+      font-size: 0.9rem;
+    }
+
+    /* Non-blocking toast notification bar */
+    .toast {
+      position: fixed;
+      bottom: 20px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: #1c1917;
+      color: #fafaf9;
+      padding: 10px 18px;
+      border-radius: 10px;
+      font-size: 0.86rem;
+      font-weight: 600;
+      z-index: 100;
+      display: none;
+      max-width: 92%;
+      text-align: center;
+      box-shadow: 0 6px 20px rgba(0, 0, 0, 0.2);
+    }
+
+    .toast.show {
+      display: block;
+    }
+
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.52);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      z-index: 50;
+    }
+
+    .modal-backdrop.open {
+      display: flex;
+    }
+
+    .modal {
+      background: var(--surface);
+      border-radius: 14px;
+      max-width: 540px;
+      width: 100%;
+      max-height: 88vh;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.22);
+    }
+
+    .modal-header {
+      padding: 14px 16px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-weight: 700;
+    }
+
+    .modal-body {
+      padding: 14px 16px;
+      overflow-y: auto;
+    }
+
+    .report-preview {
+      background: var(--surface-alt);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 12px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 0.82rem;
+      white-space: pre-wrap;
+      color: var(--text);
+    }
+
+    .modal-footer {
+      padding: 12px 16px;
+      border-top: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    /* Header tabs: this admin page + link to the separate worker page */
+    .view-tabs { display: flex; flex-wrap: wrap; gap: 6px; max-width: 760px; margin: 0 auto 10px; }
+    .view-tab { padding: 7px 12px; border-radius: 8px; font-size: 0.82rem; font-weight: 700; color: #fff; text-decoration: none; background: rgba(255,255,255,0.16); border: 1px solid rgba(255,255,255,0.3); }
+    #tabAdmin { background: #fff; color: var(--accent-dark); }
+  </style>
+</head>
+<body>
+
+  <div class="toast" id="toastBox" role="status" aria-live="polite"></div>
+
+  <header>
+    <div class="view-tabs">
+      <span id="tabAdmin" class="view-tab">Kitchen Factory Orders Tracker</span>
+      <a id="tabSH" class="view-tab" href="selco_horizon.html" target="_blank" rel="noopener">Selco + Horizon &#8599;</a>
+    </div>
+    <div class="header-top">
+      <div>
+        <h1>Kitchen Factory Orders Tracker</h1>
+        <p>Create order by name &amp; station, add colors/sheets per station, track &amp; report</p>
+        <div class="save-indicator" id="saveStatus">Offline localStorage mode (Interactive Preview)</div>
+        <div class="cloud-bar">
+          <input
+            type="text"
+            id="workspaceCodeInput"
+            class="cloud-room-input"
+            value="kitchen-main"
+            placeholder="Workspace / Room code"
+            aria-label="Online Workspace Code"
+          />
+          <button type="button" class="btn btn-cloud" onclick="applyWorkspaceCode()">Connect Room</button>
+          <button type="button" class="btn btn-cloud" onclick="copyWorkspaceCode()">Copy Code</button>
+          <span class="save-indicator" id="cloudUserInfo" style="margin-top:0;"></span>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <div class="container">
+    <div class="toolbar">
+      <div class="date-box">
+        <label for="workDate">Day:</label>
+        <input type="date" id="workDate" />
+      </div>
+      <button type="button" class="btn btn-secondary" onclick="rollOverToNextDay()">Roll Over Next Day &rarr;</button>
+      <button type="button" class="btn btn-primary" onclick="openReport()">End-of-Day Report</button>
+      <div class="backup-bar">
+        <button type="button" class="btn btn-outline" onclick="exportAllBackupJSON()">Export Current Backup</button>
+        <button type="button" class="btn btn-outline" onclick="triggerImportBackup()">Import Backup</button>
+        <input
+          type="file"
+          id="backupFileInput"
+          accept=".json,application/json,text/json,*/*"
+          style="display:none;"
+          onchange="handleBackupFileSelected(event)"
+        />
+      </div>
+    </div>
+
+    <div class="stats">
+      <div class="stat-box">
+        <div class="stat-num" id="statTotal">0</div>
+        <div class="stat-lbl">Total Orders</div>
+      </div>
+      <div class="stat-box">
+        <div class="stat-num" id="statDone" style="color:#166534;">0</div>
+        <div class="stat-lbl">Done (Storage)</div>
+      </div>
+      <div class="stat-box">
+        <div class="stat-num" id="statPending" style="color:#9a3412;">0</div>
+        <div class="stat-lbl">Not Done Yet</div>
+      </div>
+    </div>
+
+    <!-- Step 1: Create order with Order #, Name & Station (plus optional Due Date & Notes) -->
+    <div class="card">
+      <div class="card-title">+ Add Order</div>
+      <div class="form-grid">
+        <div>
+          <input type="text" id="orderNumber" placeholder="Order # (e.g. 1046)" />
+        </div>
+        <div>
+          <input type="text" id="orderName" placeholder="Customer Name" />
+        </div>
+        <div>
+          <select id="stationSelect" aria-label="Order Station">
+            <option value="Receiving & Distribution" selected>Receiving &amp; Distribution</option>
+            <option value="Selco">Selco</option>
+            <option value="Horizon">Horizon</option>
+            <option value="Drilling">Drilling</option>
+            <option value="1 - Edge Banding">1 - Edge Banding</option>
+            <option value="Nesting">Nesting</option>
+            <option value="Maxer CNC">Maxer CNC</option>
+            <option value="Chinese CNC">Chinese CNC</option>
+            <option value="CNC 3">CNC 3</option>
+            <option value="2 - Edge Banding">2 - Edge Banding</option>
+            <option value="3 - Edge Banding">3 - Edge Banding</option>
+            <option value="PVC">PVC</option>
+            <option value="Muzanit">Muzanit</option>
+            <option value="Storage">Storage</option>
+          </select>
+        </div>
+        <div>
+          <input type="date" id="dueDate" title="Due Date" />
+        </div>
+        <div class="form-full">
+          <input type="text" id="notesInput" placeholder="Notes / details (optional)" />
+        </div>
+        <div class="form-full">
+          <button type="button" class="btn btn-primary" style="width:100%;" onclick="addOrder()">Add Order</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="filter-bar">
+      <input
+        type="text"
+        id="searchOrderInput"
+        placeholder="Search by Order # or Name..."
+        oninput="renderOrders(true)"
+        aria-label="Search by Order Number or Name"
+      />
+      <select id="filterStation" onchange="renderOrders(true)" aria-label="Filter by Station">
+        <option value="ALL">All Stations</option>
+        <option value="Receiving & Distribution">Receiving &amp; Distribution</option>
+        <option value="Selco">Selco</option>
+        <option value="Horizon">Horizon</option>
+        <option value="Drilling">Drilling</option>
+        <option value="1 - Edge Banding">1 - Edge Banding</option>
+        <option value="Nesting">Nesting</option>
+        <option value="Maxer CNC">Maxer CNC</option>
+        <option value="Chinese CNC">Chinese CNC</option>
+        <option value="CNC 3">CNC 3</option>
+        <option value="2 - Edge Banding">2 - Edge Banding</option>
+        <option value="3 - Edge Banding">3 - Edge Banding</option>
+        <option value="PVC">PVC</option>
+        <option value="Muzanit">Muzanit</option>
+        <option value="Storage">Storage</option>
+      </select>
+    </div>
+
+    <div id="ordersList"></div>
+  </div>
+
+  <!-- End-of-Day Report Modal -->
+  <div class="modal-backdrop" id="reportModal" role="dialog" aria-modal="true" aria-labelledby="reportModalTitle">
+    <div class="modal">
+      <div class="modal-header">
+        <span id="reportModalTitle">End-of-Day Report</span>
+        <button type="button" class="btn btn-outline" style="padding:4px 10px;min-height:32px;" onclick="closeReport()" aria-label="Close Report">&times;</button>
+      </div>
+      <div class="modal-body">
+        <div class="report-preview" id="reportText"></div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-whatsapp" onclick="sendWhatsApp()">Send to WhatsApp</button>
+        <button type="button" class="btn btn-outline" onclick="copyReport()">Copy Text</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Backup Export Modal -->
+  <div class="modal-backdrop" id="backupModal" role="dialog" aria-modal="true" aria-labelledby="backupModalTitle">
+    <div class="modal">
+      <div class="modal-header">
+        <span id="backupModalTitle">Backup JSON (Manual Copy/Save)</span>
+        <button type="button" class="btn btn-outline" style="padding:4px 10px;min-height:32px;" onclick="closeBackupModal()" aria-label="Close Backup">&times;</button>
+      </div>
+      <div class="modal-body">
+        <p style="font-size:0.82rem;color:#57534e;margin:0 0 8px 0;">Copy this backup JSON text and save it as a <strong>.json</strong> file or import it later using <strong>Import Backup</strong>.</p>
+        <textarea id="backupJsonTextarea" readonly style="width:100%;height:240px;font-family:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace;font-size:0.78rem;padding:10px;border:1px solid var(--border);border-radius:8px;background:var(--surface-alt);color:var(--text);"></textarea>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-primary" onclick="copyBackupJSON()">Copy Backup JSON</button>
+        <button type="button" class="btn btn-outline" onclick="closeBackupModal()">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const DB_NAME = 'KitchenFactoryOrdersDB';
+    const STORE_NAME = 'daily_files';
+    const LS_PREFIX = 'kf_orders_day_';
+    const LAST_DATE_KEY = 'kf_last_active_date';
+    const SEEDED_FLAG_KEY = 'kf_preview_seeded_v2';
+    const AUTO_TIMER_KEY = 'kf_auto_start_timer_v1';
+    const WORKSPACE_CODE_KEY = 'kf_online_workspace_code_v1';
+
+    let workspaceCode = sanitizeWorkspaceCode(safeLSGet(WORKSPACE_CODE_KEY) || 'kitchen-main');
+
+    function sanitizeWorkspaceCode(raw) {
+      const cleaned = String(raw || 'kitchen-main')
+        .trim()
+        .toLowerCase()
+        .replace(/[^a-z0-9_-]+/g, '-')
+        .replace(/^-+|-+$/g, '');
+      return cleaned || 'kitchen-main';
+    }
+
+    function applyWorkspaceCode() {
+      const input = document.getElementById('workspaceCodeInput');
+      const nextCode = sanitizeWorkspaceCode(input ? input.value : workspaceCode);
+      workspaceCode = nextCode;
+      if (input) input.value = workspaceCode;
+      safeLSSet(WORKSPACE_CODE_KEY, workspaceCode);
+
+      if (currentDate) {
+        saveDayData(currentDate, currentOrders, `Room set to ${workspaceCode}`);
+      }
+      const infoEl = document.getElementById('cloudUserInfo');
+      if (infoEl) infoEl.textContent = `Room: ${workspaceCode}`;
+      showToast(`Connected room: ${workspaceCode}`);
+    }
+
+    function copyWorkspaceCode() {
+      const input = document.getElementById('workspaceCodeInput');
+      const code = sanitizeWorkspaceCode(input ? input.value : workspaceCode);
+      const ta = document.createElement('textarea');
+      ta.value = code;
+      document.body.appendChild(ta);
+      ta.select();
+      try {
+        document.execCommand('copy');
+        showToast(`Copied room code: ${code}`);
+      } catch (e) {
+        showToast('Could not copy room code');
+      }
+      document.body.removeChild(ta);
+    }
+
+    const stations = [
+      'Receiving & Distribution',
+      'Selco', 'Horizon', 'Drilling', '1 - Edge Banding',
+      'Nesting', 'Maxer CNC', 'Chinese CNC',
+      'CNC 3', '2 - Edge Banding', '3 - Edge Banding',
+      'PVC', 'Muzanit',
+      'Storage'
+    ];
+
+    const LEGACY_STATION_MAP = {
+      'al-awadi': '1 - Edge Banding',
+      'العوادي': '1 - Edge Banding',
+      'عوادي': '1 - Edge Banding',
+      '1 - edge banding': '1 - Edge Banding',
+      'mahdi': '2 - Edge Banding',
+      'مهدي': '2 - Edge Banding',
+      '2 - edge banding': '2 - Edge Banding',
+      'sanding section': '3 - Edge Banding',
+      'حف': '3 - Edge Banding',
+      'قسم التنعيم': '3 - Edge Banding',
+      'sanding': '3 - Edge Banding',
+      '3 - edge banding': '3 - Edge Banding',
+      'hazem': 'CNC 3',
+      'حازم': 'CNC 3',
+      'س ن س ٣': 'CNC 3',
+      'س ن س 3': 'CNC 3',
+      'cnc 3': 'CNC 3',
+      'تثقيب': 'Drilling',
+      'bahaa': 'Drilling',
+      'بهاء': 'Drilling',
+      'ahmed al-sheikh': 'Maxer CNC',
+      'ahmed el-sheikh': 'Maxer CNC',
+      'احمد الشيخ': 'Maxer CNC',
+      'أحمد الشيخ': 'Maxer CNC',
+      'maxer c': 'Maxer CNC',
+      'ahmed tarbashi': 'Chinese CNC',
+      'احمد الطرباشي': 'Chinese CNC',
+      'أحمد الطرباشي': 'Chinese CNC',
+      'س ن ن صيني': 'Chinese CNC',
+      'الجمل نيستنج': 'Nesting',
+      'جمل نيستنج': 'Nesting',
+      'الجمل نستنج': 'Nesting',
+      'جمل نستنج': 'Nesting',
+      'الجمل': 'Nesting',
+      'نيستنج': 'Nesting',
+      'نستنج': 'Nesting',
+      'al-jamal nesting': 'Nesting',
+      'al jamal nesting': 'Nesting',
+      'jamal nesting': 'Nesting',
+      'al-jamal': 'Nesting',
+      'al jamal': 'Nesting',
+      'jamal': 'Nesting',
+      'nesting': 'Nesting',
+      'selco + horizon': 'Selco',
+      'الاستلام والتوزيع': 'Receiving & Distribution',
+      'التخزين': 'Storage'
+    };
+
+    function normalizeStationName(name) {
+      const raw = String(name ?? '').trim();
+      if (!raw) return 'Receiving & Distribution';
+      const lower = raw.toLowerCase().replace(/\s+/g, ' ');
+
+      const exactMatch = stations.find((s) => s.toLowerCase() === lower);
+      if (exactMatch) return exactMatch;
+
+      const mapped = LEGACY_STATION_MAP[lower];
+      if (mapped) return mapped;
+
+      if (
+        lower.includes('جمل') ||
+        lower.includes('نيست') ||
+        lower.includes('نستن') ||
+        lower.includes('نستج') ||
+        lower.includes('jamal') ||
+        lower.includes('gamel') ||
+        lower.includes('nesting') ||
+        lower.includes('nest')
+      ) {
+        return 'Nesting';
+      }
+      if (lower.includes('حازم') || lower.includes('hazem')) return 'CNC 3';
+      if (lower.includes('مهدي') || lower.includes('mahdi')) return '2 - Edge Banding';
+      if (lower.includes('عوادي') || lower.includes('awadi')) return '1 - Edge Banding';
+      if (lower.includes('بهاء') || lower.includes('bahaa') || lower.includes('تثقيب')) return 'Drilling';
+      if (lower.includes('ساند') || lower.includes('sanding') || lower.includes('تنعيم')) return '3 - Edge Banding';
+      if (lower.includes('ماكسر') || lower.includes('maxer')) return 'Maxer CNC';
+      if (lower.includes('صيني') || lower.includes('chinese')) return 'Chinese CNC';
+
+      return raw;
+    }
+
+    let db = null;
+    let currentDate = '';
+    let currentOrders = [];
+    let timerInterval = null;
+    let toastTimeout = null;
+    let activeSelectOrderId = null;
+    let activeInputOrderId = null;
+    let pendingTimerRefresh = false;
+    let autoStartTimerOnStageChange = safeLSGet(AUTO_TIMER_KEY) === '1';
+
+    function initDB() {
+      return new Promise((resolve) => {
+        if (!window.indexedDB) {
+          db = null;
+          resolve(null);
+          return;
+        }
+        try {
+          const request = indexedDB.open(DB_NAME, 1);
+          request.onupgradeneeded = (event) => {
+            const database = event.target.result;
+            if (!database.objectStoreNames.contains(STORE_NAME)) {
+              database.createObjectStore(STORE_NAME, { keyPath: 'date' });
+            }
+          };
+          request.onsuccess = (event) => {
+            db = event.target.result;
+            resolve(db);
+          };
+          request.onerror = () => {
+            db = null;
+            resolve(null);
+          };
+        } catch (e) {
+          db = null;
+          resolve(null);
+        }
+      });
+    }
+
+    function getOrderCompletionStatus(order) {
+      if (!order) return 'Not done yet';
+      const colorsArr = Array.isArray(order.colors) ? order.colors : [];
+      if (colorsArr.length > 0) {
+        const allInStorage = colorsArr.every((c) => normalizeStationName(c.station) === 'Storage');
+        return allInStorage ? 'Done' : 'Not done yet';
+      }
+      return normalizeStationName(order.station) === 'Storage' ? 'Done' : 'Not done yet';
+    }
+
+    function normalizeOrderColors(order, fallbackStation = 'Receiving & Distribution') {
+      const rawColors = Array.isArray(order && order.colors) ? order.colors : [];
+      const colors = rawColors.map((c) => {
+        const st = normalizeStationName(c.station || fallbackStation);
+        const hist = Array.isArray(c.stageHistory) && c.stageHistory.length > 0
+          ? c.stageHistory.map((h) => normalizeStationName(h))
+          : [st];
+        return {
+          ...c,
+          color: String(c.color || '').trim(),
+          sheets: (c.sheets === '' || c.sheets === undefined || c.sheets === null) ? '' : c.sheets,
+          station: st,
+          stageHistory: hist,
+          status: computeStatusByStation(st)
+        };
+      });
+
+      let woodType = order && order.woodType ? String(order.woodType).trim() : '';
+      let sheetsCount = (order && order.sheetsCount !== '' && order.sheetsCount !== undefined && order.sheetsCount !== null)
+        ? order.sheetsCount
+        : '';
+
+      if (colors.length > 0) {
+        woodType = colors.map((c) => c.color).filter(Boolean).join(', ');
+        const numericSheets = colors
+          .map((c) => (c.sheets === '' || c.sheets === undefined || c.sheets === null ? null : Number(c.sheets)))
+          .filter((n) => n !== null && !Number.isNaN(n));
+        if (numericSheets.length > 0) {
+          sheetsCount = numericSheets.reduce((acc, n) => acc + n, 0);
+        }
+      }
+
+      return { colors, woodType, sheetsCount };
+    }
+
+    function safeLSGet(key) {
+      try {
+        return localStorage.getItem(key);
+      } catch (e) {
+        return null;
+      }
+    }
+
+    function safeLSSet(key, value) {
+      try {
+        localStorage.setItem(key, value);
+      } catch (e) {
+      }
+    }
+
+    function showToast(msg) {
+      const box = document.getElementById('toastBox');
+      if (!box) return;
+      box.textContent = msg;
+      box.classList.add('show');
+      clearTimeout(toastTimeout);
+      toastTimeout = setTimeout(() => {
+        box.classList.remove('show');
+      }, 2400);
+    }
+
+    function setSaveStatus(text) {
+      const el = document.getElementById('saveStatus');
+      if (el) el.textContent = text;
+    }
+
+    function getTodayISO() {
+      const now = new Date();
+      const y = now.getFullYear();
+      const m = String(now.getMonth() + 1).padStart(2, '0');
+      const d = String(now.getDate()).padStart(2, '0');
+      return `${y}-${m}-${d}`;
+    }
+
+    function getNextDayISO(dateStr) {
+      const parts = String(dateStr || getTodayISO()).split('-');
+      const dt = new Date(Number(parts[0]), Number(parts[1]) - 1, Number(parts[2]));
+      dt.setDate(dt.getDate() + 1);
+      const y = dt.getFullYear();
+      const m = String(dt.getMonth() + 1).padStart(2, '0');
+      const d = String(dt.getDate()).padStart(2, '0');
+      return `${y}-${m}-${d}`;
+    }
+
+    function getCurrentTimestampFilePart() {
+      const now = new Date();
+      const y = now.getFullYear();
+      const m = String(now.getMonth() + 1).padStart(2, '0');
+      const d = String(now.getDate()).padStart(2, '0');
+      const hh = String(now.getHours()).padStart(2, '0');
+      const mm = String(now.getMinutes()).padStart(2, '0');
+      const ss = String(now.getSeconds()).padStart(2, '0');
+      return `${y}-${m}-${d}_${hh}-${mm}-${ss}`;
+    }
+
+    function escapeHTML(str) {
+      return String(str ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    function computeStatusByStation(station) {
+      return station === 'Storage' ? 'Done' : 'Not done yet';
+    }
+
+    function deriveOrderStationFromColors(colorsArr, fallbackStation = 'Receiving & Distribution') {
+      if (!Array.isArray(colorsArr) || colorsArr.length === 0) {
+        return fallbackStation;
+      }
+      const uniqueStations = Array.from(new Set(colorsArr.map((c) => c.station).filter(Boolean)));
+      if (uniqueStations.length === 1) return uniqueStations[0];
+      const activeStations = uniqueStations.filter((st) => st !== 'Storage' && st !== 'Receiving & Distribution');
+      if (activeStations.length === 1) return activeStations[0];
+      if (activeStations.length > 1) return `${activeStations.length} Stations`;
+      const nonStorage = uniqueStations.filter((st) => st !== 'Storage');
+      return nonStorage.length > 0 ? nonStorage[0] : 'Storage';
+    }
+
+    function formatCompletionStamp(order) {
+      const datePart = order && order.completedDate ? String(order.completedDate) : (currentDate || getTodayISO());
+      if (order && order.completedAt) {
+        const dt = new Date(Number(order.completedAt));
+        if (!Number.isNaN(dt.getTime())) {
+          const hh = String(dt.getHours()).padStart(2, '0');
+          const mm = String(dt.getMinutes()).padStart(2, '0');
+          return `${datePart} ${hh}:${mm}`;
+        }
+      }
+      return datePart;
+    }
+
+    function ensureOrderTiming(order, nowTs = Date.now()) {
+      const rawDurations = (order && order.stageDurations && typeof order.stageDurations === 'object')
+        ? order.stageDurations
+        : {};
+      const stageDurations = {};
+      Object.entries(rawDurations).forEach(([k, v]) => {
+        const cleanKey = normalizeStationName(k);
+        stageDurations[cleanKey] = (Number(stageDurations[cleanKey]) || 0) + (Number(v) || 0);
+      });
+      const activeStage = normalizeStationName(order && order.station ? order.station : 'Receiving & Distribution');
+      const isCompleted = getOrderCompletionStatus(order) === 'Done';
+      const isTimerRunning = !isCompleted && Boolean(order && order.isTimerRunning && order.activeStageStartedAt);
+      const activeStageStartedAt = isTimerRunning ? Number(order.activeStageStartedAt) : null;
+      const stageHistory = Array.isArray(order && order.stageHistory) && order.stageHistory.length > 0
+        ? order.stageHistory.map((h) => normalizeStationName(h))
+        : [activeStage];
+      const stageDoneStations = Array.isArray(order && order.stageDoneStations)
+        ? Array.from(new Set(order.stageDoneStations.map((s) => normalizeStationName(s))))
+        : [];
+      const colorInfo = normalizeOrderColors(order, activeStage);
+
+      return {
+        ...order,
+        station: activeStage,
+        colors: colorInfo.colors,
+        woodType: colorInfo.woodType,
+        sheetsCount: colorInfo.sheetsCount,
+        stageDurations,
+        stageHistory,
+        stageDoneStations,
+        isTimerRunning,
+        activeStageStartedAt,
+        completedAt: isCompleted ? (order.completedAt || nowTs) : null,
+        completedDate: isCompleted ? (order.completedDate || currentDate || getTodayISO()) : null,
+        status: isCompleted ? 'Done' : 'Not done yet'
+      };
+    }
+
+    function startOrderTimer(order, nowTs = Date.now()) {
+      const base = ensureOrderTiming(order, nowTs);
+      if (getOrderCompletionStatus(base) === 'Done') {
+        return { ...base, isTimerRunning: false, activeStageStartedAt: null };
+      }
+      return {
+        ...base,
+        isTimerRunning: true,
+        activeStageStartedAt: base.isTimerRunning && base.activeStageStartedAt ? base.activeStageStartedAt : nowTs
+      };
+    }
+
+    function stopOrderTimer(order, nowTs = Date.now()) {
+      const base = ensureOrderTiming(order, nowTs);
+      const stageDurations = { ...base.stageDurations };
+      if (base.isTimerRunning && base.activeStageStartedAt) {
+        const elapsed = Math.max(0, nowTs - Number(base.activeStageStartedAt));
+        stageDurations[base.station] = (Number(stageDurations[base.station]) || 0) + elapsed;
+      }
+      return {
+        ...base,
+        stageDurations,
+        isTimerRunning: false,
+        activeStageStartedAt: null
+      };
+    }
+
+    function getStageDurationMs(order, stageName, nowTs = Date.now()) {
+      const base = ensureOrderTiming(order, nowTs);
+      let total = Number(base.stageDurations[stageName]) || 0;
+      if (base.isTimerRunning && base.activeStageStartedAt && base.station === stageName) {
+        total += Math.max(0, nowTs - Number(base.activeStageStartedAt));
+      }
+      return total;
+    }
+
+    function formatDuration(ms) {
+      const totalSec = Math.max(0, Math.floor((Number(ms) || 0) / 1000));
+      const hrs = Math.floor(totalSec / 3600);
+      const mins = Math.floor((totalSec % 3600) / 60);
+      const secs = totalSec % 60;
+      if (hrs > 0) return `${hrs}h ${mins}m ${secs}s`;
+      if (mins > 0) return `${mins}m ${secs}s`;
+      return `${secs}s`;
+    }
+
+    function saveDayData(dateStr, ordersArr, reasonText = 'Saved') {
+      if (!dateStr) return;
+      const nowTs = Date.now();
+      const normalized = (Array.isArray(ordersArr) ? ordersArr : []).map((o) => ensureOrderTiming(o, nowTs));
+      safeLSSet(LS_PREFIX + dateStr, JSON.stringify(normalized));
+      safeLSSet(LAST_DATE_KEY, dateStr);
+
+      if (db) {
+        try {
+          const tx = db.transaction(STORE_NAME, 'readwrite');
+          const store = tx.objectStore(STORE_NAME);
+          store.put({ date: dateStr, orders: normalized, updatedAt: nowTs });
+        } catch (e) {
+        }
+      }
+
+      const timeStr = new Date(nowTs).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+      setSaveStatus(`${reasonText} · Local (${workspaceCode}) · ${timeStr}`);
+    }
+
+    function loadDayData(dateStr) {
+      return new Promise((resolve) => {
+        const nowTs = Date.now();
+        const rawLS = safeLSGet(LS_PREFIX + dateStr);
+        let fallbackOrders = [];
+        if (rawLS) {
+          try {
+            const parsed = JSON.parse(rawLS);
+            if (Array.isArray(parsed)) {
+              fallbackOrders = parsed.map((o) => ensureOrderTiming(o, nowTs));
+            }
+          } catch (e) {
+            fallbackOrders = [];
+          }
+        }
+
+        if (!db) {
+          resolve(fallbackOrders);
+          return;
+        }
+
+        try {
+          const tx = db.transaction(STORE_NAME, 'readonly');
+          const store = tx.objectStore(STORE_NAME);
+          const req = store.get(dateStr);
+          req.onsuccess = () => {
+            const rec = req.result;
+            if (rec && Array.isArray(rec.orders)) {
+              resolve(rec.orders.map((o) => ensureOrderTiming(o, nowTs)));
+            } else {
+              resolve(fallbackOrders);
+            }
+          };
+          req.onerror = () => resolve(fallbackOrders);
+        } catch (e) {
+          resolve(fallbackOrders);
+        }
+      });
+    }
+
+    async function getAllSavedDates() {
+      const dateSet = new Set();
+      if (currentDate) dateSet.add(currentDate);
+      const todayStr = getTodayISO();
+      dateSet.add(todayStr);
+
+      try {
+        for (let i = 0; i < localStorage.length; i++) {
+          const k = localStorage.key(i);
+          if (k && k.startsWith(LS_PREFIX)) {
+            const d = k.slice(LS_PREFIX.length);
+            if (d) dateSet.add(d);
+          }
+        }
+      } catch (e) {
+      }
+
+      if (db) {
+        await new Promise((resolve) => {
+          try {
+            const tx = db.transaction(STORE_NAME, 'readonly');
+            const store = tx.objectStore(STORE_NAME);
+            const req = store.getAllKeys();
+            req.onsuccess = () => {
+              if (Array.isArray(req.result)) {
+                req.result.forEach((k) => {
+                  if (k) dateSet.add(String(k));
+                });
+              }
+              resolve();
+            };
+            req.onerror = () => resolve();
+          } catch (e) {
+            resolve();
+          }
+        });
+      }
+
+      return Array.from(dateSet).sort();
+    }
+
+    async function syncAllLegacyStationsInStorage() {
+      const dates = await getAllSavedDates();
+      const nowTs = Date.now();
+      let updatedOrdersCount = 0;
+
+      for (const d of dates) {
+        const rawOrders = await loadDayData(d);
+        if (!Array.isArray(rawOrders) || rawOrders.length === 0) continue;
+
+        let changed = false;
+        const syncedOrders = rawOrders.map((o) => {
+          const beforeStr = JSON.stringify(o);
+          const after = ensureOrderTiming(o, nowTs);
+          const afterStr = JSON.stringify(after);
+          if (beforeStr !== afterStr) {
+            changed = true;
+            updatedOrdersCount++;
+          }
+          return after;
+        });
+
+        if (changed) {
+          saveDayData(d, syncedOrders, `Synced station names (${d})`);
+        }
+      }
+
+      return updatedOrdersCount;
+    }
+
+    async function collectAllDaysMap() {
+      const dates = await getAllSavedDates();
+      const daysMap = {};
+      for (const d of dates) {
+        daysMap[d] = d === currentDate
+          ? currentOrders.map((o) => ensureOrderTiming(o, Date.now()))
+          : await loadDayData(d);
+      }
+      return daysMap;
+    }
+
+    async function exportAllBackupJSON() {
+      try {
+        saveDayData(currentDate, currentOrders, 'Saved before backup export');
+        const allDays = await collectAllDaysMap();
+        const exportedAt = new Date().toISOString();
+        const stamp = getCurrentTimestampFilePart();
+        const fileName = `kitchen-factory-backup-${stamp}.json`;
+        const backupPayload = {
+          app: 'Kitchen Factory Orders Tracker',
+          version: 2,
+          workspaceCode,
+          exportedAt,
+          activeDate: currentDate,
+          days: allDays
+        };
+        const jsonStr = JSON.stringify(backupPayload, null, 2);
+
+        let downloaded = false;
+        try {
+          const blob = new Blob([jsonStr], { type: 'application/json;charset=utf-8' });
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement('a');
+          a.style.display = 'none';
+          a.href = url;
+          a.setAttribute('download', fileName);
+          document.body.appendChild(a);
+          a.click();
+          setTimeout(() => {
+            try {
+              document.body.removeChild(a);
+              URL.revokeObjectURL(url);
+            } catch (e) {
+            }
+          }, 1500);
+          downloaded = true;
+        } catch (downloadErr) {
+          downloaded = false;
+        }
+
+        const ta = document.getElementById('backupJsonTextarea');
+        const modal = document.getElementById('backupModal');
+        if (ta && modal) {
+          ta.value = jsonStr;
+          modal.classList.add('open');
+        }
+
+        showToast(downloaded ? `Exported backup (${stamp})` : 'Backup ready — copy from window');
+      } catch (err) {
+        console.error('Export backup error:', err);
+        showToast('Error preparing backup.');
+      }
+    }
+
+    function closeBackupModal() {
+      const modal = document.getElementById('backupModal');
+      if (modal) modal.classList.remove('open');
+    }
+
+    function copyBackupJSON() {
+      const ta = document.getElementById('backupJsonTextarea');
+      if (!ta) return;
+      ta.focus();
+      ta.select();
+      try {
+        document.execCommand('copy');
+        showToast('Backup JSON copied to clipboard.');
+      } catch (e) {
+        showToast('Select all and copy manually.');
+      }
+    }
+
+    function triggerImportBackup() {
+      const input = document.getElementById('backupFileInput');
+      if (!input) return;
+      input.value = '';
+      input.click();
+    }
+
+    function extractDaysFromBackupJSON(parsed) {
+      if (!parsed || typeof parsed !== 'object') return null;
+      if (parsed.days && typeof parsed.days === 'object' && !Array.isArray(parsed.days)) {
+        return { days: parsed.days, activeDate: parsed.activeDate || null };
+      }
+      if (Array.isArray(parsed.orders) && parsed.date) {
+        return { days: { [parsed.date]: parsed.orders }, activeDate: parsed.date };
+      }
+      const dateKeys = Object.keys(parsed).filter((k) => /^\d{4}-\d{2}-\d{2}$/.test(k) && Array.isArray(parsed[k]));
+      if (dateKeys.length > 0) {
+        const map = {};
+        dateKeys.forEach((k) => { map[k] = parsed[k]; });
+        return { days: map, activeDate: dateKeys[dateKeys.length - 1] };
+      }
+      return null;
+    }
+
+    async function handleBackupFileSelected(event) {
+      const file = event && event.target && event.target.files && event.target.files[0];
+      if (!file) return;
+
+      try {
+        const text = await file.text();
+        const parsed = JSON.parse(text);
+        const extracted = extractDaysFromBackupJSON(parsed);
+        if (!extracted || !extracted.days) {
+          showToast('Invalid backup JSON format.');
+          return;
+        }
+
+        const nowTs = Date.now();
+        const dayEntries = Object.entries(extracted.days);
+        let importedCount = 0;
+
+        for (const [dayStr, ordersList] of dayEntries) {
+          if (!/^\d{4}-\d{2}-\d{2}$/.test(dayStr) || !Array.isArray(ordersList)) continue;
+          const cleanOrders = ordersList.map((o) => ensureOrderTiming(o, nowTs));
+          saveDayData(dayStr, cleanOrders, `Imported ${dayStr}`);
+          importedCount += cleanOrders.length;
+        }
+
+        const targetDate = (extracted.activeDate && extracted.days[extracted.activeDate])
+          ? extracted.activeDate
+          : (dayEntries[0] ? dayEntries[0][0] : currentDate);
+
+        if (targetDate) {
+          await switchDate(targetDate);
+        } else {
+          renderOrders(true);
+        }
+
+        showToast(`Imported ${dayEntries.length} day(s), ${importedCount} order(s).`);
+      } catch (err) {
+        showToast('Could not import backup file.');
+      }
+    }
+
+    async function switchDate(newDateStr) {
+      if (!newDateStr) return;
+      if (currentDate && currentOrders.length > 0) {
+        saveDayData(currentDate, currentOrders, 'Saved previous day');
+      }
+      currentDate = newDateStr;
+      document.getElementById('workDate').value = currentDate;
+      safeLSSet(LAST_DATE_KEY, currentDate);
+      activeSelectOrderId = null;
+      activeInputOrderId = null;
+      pendingTimerRefresh = false;
+
+      currentOrders = await loadDayData(currentDate);
+      renderOrders(true);
+      setSaveStatus(`Loaded ${currentDate} (${workspaceCode})`);
+    }
+
+    async function rollOverToNextDay() {
+      const fromDate = currentDate || getTodayISO();
+      const toDate = getNextDayISO(fromDate);
+      const nowTs = Date.now();
+
+      saveDayData(fromDate, currentOrders, `Saved ${fromDate}`);
+
+      const carryover = currentOrders
+        .filter((o) => getOrderCompletionStatus(ensureOrderTiming(o, nowTs)) !== 'Done')
+        .map((o) => {
+          const stopped = stopOrderTimer(o, nowTs);
+          return ensureOrderTiming({
+            ...stopped,
+            id: `${o.id}_ro_${nowTs.toString(36)}`,
+            isTimerRunning: false,
+            activeStageStartedAt: null,
+            status: 'Not done yet'
+          }, nowTs);
+        });
+
+      const existingNextOrders = await loadDayData(toDate);
+      const existingIds = new Set(existingNextOrders.map((x) => x.id));
+      const mergedNext = [...existingNextOrders];
+      carryover.forEach((item) => {
+        if (!existingIds.has(item.id)) {
+          mergedNext.unshift(item);
+        }
+      });
+
+      saveDayData(toDate, mergedNext, `Rolled over to ${toDate}`);
+      await switchDate(toDate);
+      showToast(`Rolled over ${carryover.length} unfinished order(s) to ${toDate}`);
+    }
+
+    function addOrder() {
+      const orderNumInput = document.getElementById('orderNumber');
+      const nameInput = document.getElementById('orderName');
+      const stationSelect = document.getElementById('stationSelect');
+      const dueDateInput = document.getElementById('dueDate');
+      const notesInput = document.getElementById('notesInput');
+
+      const orderNumber = orderNumInput ? orderNumInput.value.trim() : '';
+      const name = nameInput ? nameInput.value.trim() : '';
+      const station = (stationSelect && stationSelect.value) ? stationSelect.value : 'Receiving & Distribution';
+      const dueDate = dueDateInput ? dueDateInput.value : '';
+      const notes = notesInput ? notesInput.value.trim() : '';
+
+      if (!orderNumber && !name) {
+        showToast('Please enter Order # or Customer Name.');
+        if (orderNumInput) orderNumInput.focus();
+        return;
+      }
+
+      const activeDate = currentDate || getTodayISO();
+      if (!currentDate) {
+        currentDate = activeDate;
+        const workDateEl = document.getElementById('workDate');
+        if (workDateEl) workDateEl.value = activeDate;
+      }
+
+      const orderInfo = normalizeOrderColors({ colors: [], station }, station);
+      const nowTs = Date.now();
+      const displayLabel = orderNumber ? `#${orderNumber}` : name;
+
+      currentOrders.unshift(ensureOrderTiming({
+        id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
+        orderNumber,
+        name: name || orderNumber,
+        station,
+        dueDate: dueDate || '',
+        colors: orderInfo.colors,
+        woodType: orderInfo.woodType,
+        sheetsCount: orderInfo.sheetsCount,
+        notes,
+        stageDurations: {},
+        stageHistory: station ? [station] : [],
+        isTimerRunning: false,
+        activeStageStartedAt: null,
+        status: computeStatusByStation(station)
+      }, nowTs));
+
+      if (orderNumInput) orderNumInput.value = '';
+      if (nameInput) nameInput.value = '';
+      if (stationSelect) stationSelect.value = 'Receiving & Distribution';
+      if (dueDateInput) dueDateInput.value = '';
+      if (notesInput) notesInput.value = '';
+
+      activeSelectOrderId = null;
+      activeInputOrderId = null;
+      pendingTimerRefresh = false;
+      saveDayData(currentDate, currentOrders, `Added order: ${displayLabel}`);
+      renderOrders(true);
+      showToast(`Added "${displayLabel}" to ${station}`);
+    }
+
+    function addColorUnitToOrder(orderId) {
+      releaseAddFormPress();
+      const idx = currentOrders.findIndex((o) => o.id === orderId);
+      if (idx === -1) return;
+
+      const colorInput = document.getElementById(`inlineColor_${orderId}`);
+      const sheetsInput = document.getElementById(`inlineSheets_${orderId}`);
+      const colorVal = colorInput ? colorInput.value.trim() : '';
+      const sheetsRaw = sheetsInput ? sheetsInput.value.trim() : '';
+      const sheetsVal = sheetsRaw === '' ? '' : Math.max(0, parseInt(sheetsRaw, 10) || 0);
+
+      if (!colorVal && sheetsVal === '') {
+        showToast('Please enter a Color / Cut name or Sheets count.');
+        return;
+      }
+
+      const normalized = ensureOrderTiming(currentOrders[idx], Date.now());
+      if (getOrderCompletionStatus(normalized) === 'Done') {
+        showToast('This order is already completed in Storage.');
+        return;
+      }
+
+      const filterEl = document.getElementById('filterStation');
+      const filterSt = filterEl ? filterEl.value : 'ALL';
+      const activeStation = (filterSt && filterSt !== 'ALL')
+        ? filterSt
+        : (normalized.station || 'Receiving & Distribution');
+
+      if (activeStation !== 'Receiving & Distribution') {
+        showToast('Adding colors and sheets is only available in Receiving & Distribution.');
+        return;
+      }
+
+      const targetStation = activeStation;
+
+      const colorsArr = Array.isArray(normalized.colors) ? normalized.colors.map((c) => ({ ...c })) : [];
+      const newUnit = {
+        color: colorVal || `Color ${colorsArr.length + 1}`,
+        sheets: sheetsVal,
+        station: targetStation,
+        stageHistory: [targetStation],
+        status: computeStatusByStation(targetStation)
+      };
+      colorsArr.push(newUnit);
+
+      const combined = normalizeOrderColors({ ...normalized, colors: colorsArr }, targetStation);
+      normalized.colors = combined.colors;
+      normalized.woodType = combined.woodType;
+      normalized.sheetsCount = combined.sheetsCount;
+      normalized.station = deriveOrderStationFromColors(combined.colors, normalized.station);
+      normalized.status = getOrderCompletionStatus(normalized);
+
+      if (colorInput) colorInput.value = '';
+      if (sheetsInput) sheetsInput.value = '';
+      delete addDrafts[`inlineColor_${orderId}`];
+      delete addDrafts[`inlineSheets_${orderId}`];
+
+      activeInputOrderId = null;
+      pendingTimerRefresh = false;
+      currentOrders[idx] = normalized;
+      saveDayData(currentDate, currentOrders, `Added ${newUnit.color} (${targetStation})`);
+      renderOrders(true);
+      showToast(`Added "${newUnit.color}" in ${targetStation}`);
+    }
+
+    function updateStation(orderId, newStation) {
+      const idx = currentOrders.findIndex((o) => o.id === orderId);
+      if (idx === -1 || !newStation) return;
+      const nowTs = Date.now();
+      const current = ensureOrderTiming(currentOrders[idx], nowTs);
+
+      if (getOrderCompletionStatus(current) === 'Done') {
+        showToast('This order is already completed in Storage and locked.');
+        renderOrders(true);
+        return;
+      }
+
+      const stoppedPrev = stopOrderTimer(current, nowTs);
+      const history = Array.isArray(stoppedPrev.stageHistory) ? [...stoppedPrev.stageHistory] : [];
+      if (history[history.length - 1] !== newStation) {
+        history.push(newStation);
+      }
+
+      const updatedColors = (Array.isArray(stoppedPrev.colors) ? stoppedPrev.colors : []).map((c) => {
+        if (computeStatusByStation(c.station) === 'Done') return c;
+        const cHist = Array.isArray(c.stageHistory) ? [...c.stageHistory] : [];
+        if (cHist[cHist.length - 1] !== newStation) cHist.push(newStation);
+        return {
+          ...c,
+          station: newStation,
+          stageHistory: cHist,
+          status: computeStatusByStation(newStation)
+        };
+      });
+
+      const nextOrder = {
+        ...stoppedPrev,
+        station: newStation,
+        colors: updatedColors,
+        stageHistory: history,
+        status: computeStatusByStation(newStation)
+      };
+
+      if (nextOrder.status === 'Done') {
+        nextOrder.isTimerRunning = false;
+        nextOrder.activeStageStartedAt = null;
+        nextOrder.completedAt = nextOrder.completedAt || nowTs;
+        nextOrder.completedDate = nextOrder.completedDate || currentDate || getTodayISO();
+        currentOrders[idx] = nextOrder;
+        showToast(`Order completed in Storage (${nextOrder.completedDate})`);
+      } else {
+        currentOrders[idx] = autoStartTimerOnStageChange
+          ? startOrderTimer(nextOrder, nowTs)
+          : nextOrder;
+        showToast(
+          autoStartTimerOnStageChange
+            ? `Moved to ${newStation} & started timer`
+            : `Moved to ${newStation} & saved`
+        );
+      }
+
+      activeSelectOrderId = null;
+      pendingTimerRefresh = false;
+      saveDayData(currentDate, currentOrders, `Station -> ${newStation}`);
+      renderOrders(true);
+    }
+
+    function updateColorUnitStation(orderId, colorIndex, newStation) {
+      const idx = currentOrders.findIndex((o) => o.id === orderId);
+      if (idx === -1 || !newStation) return;
+
+      const normalized = ensureOrderTiming(currentOrders[idx], Date.now());
+      if (getOrderCompletionStatus(normalized) === 'Done') {
+        showToast('This order is already completed in Storage and locked.');
+        return;
+      }
+
+      const colorsArr = Array.isArray(normalized.colors) ? normalized.colors.map((c) => ({ ...c })) : [];
+      if (!colorsArr[colorIndex]) return;
+
+      const unit = colorsArr[colorIndex];
+      if (computeStatusByStation(unit.station) === 'Done') {
+        showToast(`${unit.color || `Color ${colorIndex + 1}`} is already in Storage.`);
+        return;
+      }
+
+      const unitHist = Array.isArray(unit.stageHistory) ? [...unit.stageHistory] : [];
+      if (unitHist.length === 0 && unit.station) {
+        unitHist.push(unit.station);
+      }
+      if (unitHist[unitHist.length - 1] !== newStation) {
+        unitHist.push(newStation);
+      }
+
+      colorsArr[colorIndex] = {
+        ...unit,
+        station: newStation,
+        wStart: null,
+        stageHistory: unitHist,
+        status: computeStatusByStation(newStation)
+      };
+
+      const orderHist = Array.isArray(normalized.stageHistory) ? [...normalized.stageHistory] : [];
+      if (orderHist[orderHist.length - 1] !== newStation) {
+        orderHist.push(newStation);
+      }
+
+      const prevOrderStation = normalized.station;
+      const derivedStation = deriveOrderStationFromColors(colorsArr, newStation);
+
+      normalized.colors = colorsArr;
+      normalized.stageHistory = orderHist;
+      normalized.status = getOrderCompletionStatus(normalized);
+
+      if (normalized.status === 'Done') {
+        const nowTs = Date.now();
+        const stoppedDone = stopOrderTimer(normalized, nowTs);
+        stoppedDone.station = 'Storage';
+        stoppedDone.status = 'Done';
+        stoppedDone.completedAt = stoppedDone.completedAt || nowTs;
+        stoppedDone.completedDate = stoppedDone.completedDate || currentDate || getTodayISO();
+        currentOrders[idx] = stoppedDone;
+        showToast(`All colors collected in Storage (${stoppedDone.completedDate})`);
+      } else {
+        const moveTs = Date.now();
+        const updatedBase = prevOrderStation !== derivedStation
+          ? stopOrderTimer(normalized, moveTs)
+          : normalized;
+        updatedBase.station = derivedStation;
+        currentOrders[idx] = autoStartTimerOnStageChange
+          ? startOrderTimer(updatedBase, moveTs)
+          : updatedBase;
+        showToast(
+          autoStartTimerOnStageChange
+            ? `${unit.color || `Color ${colorIndex + 1}`} sent to ${newStation} & timer started`
+            : `${unit.color || `Color ${colorIndex + 1}`} sent to ${newStation} & saved`
+        );
+      }
+
+      activeSelectOrderId = null;
+      pendingTimerRefresh = false;
+      saveDayData(currentDate, currentOrders, `${unit.color || `Color ${colorIndex + 1}`} -> ${newStation}`);
+      renderOrders(true);
+    }
+
+    function startOrderTimerById(orderId) {
+      const idx = currentOrders.findIndex((o) => o.id === orderId);
+      if (idx === -1) return;
+      const nowTs = Date.now();
+      const current = ensureOrderTiming(currentOrders[idx], nowTs);
+      if (getOrderCompletionStatus(current) === 'Done') {
+        showToast('Completed orders in Storage cannot start a timer.');
+        return;
+      }
+      currentOrders[idx] = startOrderTimer(current, nowTs);
+      pendingTimerRefresh = false;
+      saveDayData(currentDate, currentOrders, `Started timer (${currentOrders[idx].station})`);
+      renderOrders(true);
+      showToast(`Timer started for ${currentOrders[idx].station}`);
+    }
+
+    function stopOrderTimerById(orderId) {
+      const idx = currentOrders.findIndex((o) => o.id === orderId);
+      if (idx === -1) return;
+      const nowTs = Date.now();
+      currentOrders[idx] = stopOrderTimer(currentOrders[idx], nowTs);
+      pendingTimerRefresh = false;
+      saveDayData(currentDate, currentOrders, `Stopped timer (${currentOrders[idx].station})`);
+      renderOrders(true);
+      showToast(`Timer paused for ${currentOrders[idx].station}`);
+    }
+
+    function toggleAutoStartTimer(checked) {
+      autoStartTimerOnStageChange = Boolean(checked);
+      safeLSSet(AUTO_TIMER_KEY, autoStartTimerOnStageChange ? '1' : '0');
+      showToast(
+        autoStartTimerOnStageChange
+          ? 'Auto-start timer on stage change: ON'
+          : 'Auto-start timer on stage change: OFF'
+      );
+      renderOrders(true);
+    }
+
+    function isOrderStageDone(order, stageName) {
+      if (!order || !stageName) return false;
+      const st = normalizeStationName(stageName);
+      if (st === 'Storage' && getOrderCompletionStatus(order) === 'Done') return true;
+      const doneArr = Array.isArray(order.stageDoneStations)
+        ? order.stageDoneStations.map((s) => normalizeStationName(s))
+        : [];
+      return doneArr.includes(st);
+    }
+
+    function isColorStageDone(unit, stageName) {
+      if (!unit || !stageName) return false;
+      const st = normalizeStationName(stageName);
+      if (st === 'Storage' && computeStatusByStation(unit.station) === 'Done') return true;
+      const doneArr = Array.isArray(unit.stageDoneStations)
+        ? unit.stageDoneStations.map((s) => normalizeStationName(s))
+        : [];
+      return doneArr.includes(st);
+    }
+
+    function toggleOrderStationDone(orderId, stageName, isChecked) {
+      const idx = currentOrders.findIndex((o) => o.id === orderId);
+      if (idx === -1 || !stageName) return;
+      const st = normalizeStationName(stageName);
+      const base = ensureOrderTiming(currentOrders[idx], Date.now());
+      const set = new Set((base.stageDoneStations || []).map((s) => normalizeStationName(s)));
+      if (isChecked) {
+        set.add(st);
+      } else {
+        set.delete(st);
+      }
+      base.stageDoneStations = Array.from(set);
+      currentOrders[idx] = base;
+      saveDayData(currentDate, currentOrders, `${st}: ${isChecked ? 'Done' : 'Not done'}`);
+      renderOrders(true);
+      showToast(`${st} marked as ${isChecked ? 'Done' : 'Not done'}`);
+    }
+
+    function toggleColorStationDone(orderId, colorIndex, stageName, isChecked) {
+      const idx = currentOrders.findIndex((o) => o.id === orderId);
+      if (idx === -1 || !stageName) return;
+      const st = normalizeStationName(stageName);
+      const base = ensureOrderTiming(currentOrders[idx], Date.now());
+      const colorsArr = Array.isArray(base.colors) ? base.colors.map((c) => ({ ...c })) : [];
+      if (!colorsArr[colorIndex]) return;
+
+      const unit = colorsArr[colorIndex];
+      const set = new Set((unit.stageDoneStations || []).map((s) => normalizeStationName(s)));
+      if (isChecked) {
+        set.add(st);
+      } else {
+        set.delete(st);
+      }
+      colorsArr[colorIndex] = {
+        ...unit,
+        stageDoneStations: Array.from(set)
+      };
+      base.colors = colorsArr;
+      currentOrders[idx] = base;
+      saveDayData(currentDate, currentOrders, `${unit.color || `Color ${colorIndex + 1}`} (${st}): ${isChecked ? 'Done' : 'Not done'}`);
+      renderOrders(true);
+      showToast(`${unit.color || `Color ${colorIndex + 1}`} in ${st}: ${isChecked ? 'Done' : 'Not done'}`);
+    }
+
+    function toggleOrderFinalDone(orderId, isChecked) {
+      if (isChecked) {
+        updateStation(orderId, 'Storage');
+      } else {
+        reopenOrder(orderId);
+      }
+    }
+
+    function reopenOrder(orderId) {
+      const idx = currentOrders.findIndex((o) => o.id === orderId);
+      if (idx === -1) return;
+      const nowTs = Date.now();
+      const base = ensureOrderTiming(currentOrders[idx], nowTs);
+      if (getOrderCompletionStatus(base) !== 'Done') {
+        renderOrders(true);
+        return;
+      }
+
+      // Walk back to the stage each item was in before it reached Storage
+      const stepBack = (histRaw) => {
+        const hist = (Array.isArray(histRaw) ? histRaw : []).map((h) => normalizeStationName(h));
+        while (hist.length > 0 && hist[hist.length - 1] === 'Storage') hist.pop();
+        const station = hist.length > 0 ? hist[hist.length - 1] : 'Receiving & Distribution';
+        return { station, hist: hist.length > 0 ? hist : [station] };
+      };
+      const withoutStorage = (arr) => (Array.isArray(arr) ? arr : [])
+        .map((s) => normalizeStationName(s))
+        .filter((s) => s !== 'Storage');
+
+      const colorsArr = (Array.isArray(base.colors) ? base.colors : []).map((c) => {
+        if (normalizeStationName(c.station) !== 'Storage') return c;
+        const back = stepBack(c.stageHistory);
+        return {
+          ...c,
+          station: back.station,
+          stageHistory: back.hist,
+          stageDoneStations: withoutStorage(c.stageDoneStations),
+          status: computeStatusByStation(back.station)
+        };
+      });
+
+      const orderBack = stepBack(base.stageHistory);
+      const reopened = {
+        ...base,
+        colors: colorsArr,
+        station: colorsArr.length > 0
+          ? deriveOrderStationFromColors(colorsArr, orderBack.station)
+          : orderBack.station,
+        stageHistory: orderBack.hist,
+        stageDoneStations: withoutStorage(base.stageDoneStations),
+        isTimerRunning: false,
+        activeStageStartedAt: null,
+        completedAt: null,
+        completedDate: null,
+        status: 'Not done yet'
+      };
+
+      currentOrders[idx] = ensureOrderTiming(reopened, nowTs);
+      activeSelectOrderId = null;
+      pendingTimerRefresh = false;
+      saveDayData(currentDate, currentOrders, `Reopened from Storage -> ${currentOrders[idx].station}`);
+      renderOrders(true);
+      showToast(`Order reopened (back in ${currentOrders[idx].station})`);
+    }
+
+    function deleteOrder(orderId) {
+      const idx = currentOrders.findIndex((o) => o.id === orderId);
+      if (idx === -1) return;
+      const removed = currentOrders[idx];
+      currentOrders.splice(idx, 1);
+      activeSelectOrderId = null;
+      activeInputOrderId = null;
+      pendingTimerRefresh = false;
+      saveDayData(currentDate, currentOrders, `Deleted ${removed.name || removed.orderNumber || 'order'}`);
+      renderOrders(true);
+      showToast('Order deleted');
+    }
+
+    function isAnySelectActive() {
+      const active = document.activeElement;
+      return Boolean(active && active.tagName === 'SELECT');
+    }
+
+    function isAnyInputActive() {
+      const active = document.activeElement;
+      return Boolean(active && (active.tagName === 'INPUT' || active.tagName === 'TEXTAREA'));
+    }
+
+    function flushPendingRenderIfIdle() {
+      if (pendingTimerRefresh && !isAnySelectActive() && !isAnyInputActive() && !activeSelectOrderId && !activeInputOrderId) {
+        pendingTimerRefresh = false;
+        renderOrders(true);
+      }
+    }
+
+    function renderStageBreakdownHTML(order, nowTs = Date.now()) {
+      const base = ensureOrderTiming(order, nowTs);
+      const isDone = getOrderCompletionStatus(base) === 'Done';
+      const trackedStages = Array.from(new Set([
+        ...(Array.isArray(base.stageHistory) ? base.stageHistory : []),
+        ...Object.keys(base.stageDurations || {}),
+        base.station
+      ].filter(Boolean)));
+
+      const rowsHTML = trackedStages.length > 0
+        ? trackedStages.map((st) => {
+            const ms = getStageDurationMs(base, st, nowTs);
+            const isActiveStage = !isDone && st === base.station;
+            const badgeHTML = isActiveStage
+              ? (base.isTimerRunning
+                  ? `<span class="live-pill">Running</span>`
+                  : `<span class="paused-pill">Paused</span>`)
+              : '';
+            return `
+              <div class="stage-timer-row">
+                <span><strong>${escapeHTML(st)}:</strong> ${escapeHTML(formatDuration(ms))}</span>
+                ${badgeHTML}
+              </div>
+            `;
+          }).join('')
+        : `<div class="stage-timer-row"><span>No stage timer recorded yet.</span></div>`;
+
+      const controlsHTML = !isDone
+        ? `
+          <div class="timer-controls">
+            <button type="button" class="btn btn-timer-start" onclick="startOrderTimerById('${base.id}')">Start Timer</button>
+            <button type="button" class="btn btn-timer-stop" onclick="stopOrderTimerById('${base.id}')">Stop Timer</button>
+          </div>
+          <div class="auto-timer-toggle">
+            <label>
+              <input
+                type="checkbox"
+                ${autoStartTimerOnStageChange ? 'checked' : ''}
+                onchange="toggleAutoStartTimer(this.checked)"
+              />
+              Auto-start timer on stage move
+            </label>
+          </div>
+        `
+        : '';
+
+      return `
+        <div class="stage-timers">
+          ${rowsHTML}
+          ${controlsHTML}
+        </div>
+      `;
+    }
+
+    function normalizeArabicForSearch(str) {
+      return String(str || '')
+        .toLowerCase()
+        .trim()
+        .replace(/\s+/g, ' ')
+        .replace(/[أإآ]/g, 'ا')
+        .replace(/ة/g, 'ه')
+        .replace(/ى/g, 'ي');
+    }
+
+    /* Keep typed Color / Sheets values and pending taps safe from background re-renders */
+    let addFormPressed = false;
+    let addFormPressTimer = null;
+    const addDrafts = {};
+    const ADD_INPUT_RE = /^inline(Color|Sheets)_/;
+
+    function setAddFormPressed(ms) {
+      addFormPressed = true;
+      if (addFormPressTimer) clearTimeout(addFormPressTimer);
+      addFormPressTimer = setTimeout(() => {
+        addFormPressed = false;
+        addFormPressTimer = null;
+        flushPendingRenderIfIdle();
+      }, ms);
+    }
+
+    function releaseAddFormPress() {
+      addFormPressed = false;
+      if (addFormPressTimer) { clearTimeout(addFormPressTimer); addFormPressTimer = null; }
+    }
+
+    document.addEventListener('input', (e) => {
+      const t = e.target;
+      if (t && t.id && ADD_INPUT_RE.test(t.id)) addDrafts[t.id] = t.value;
+    });
+
+    ['pointerdown', 'touchstart', 'mousedown'].forEach((evt) => {
+      document.addEventListener(evt, (e) => {
+        const t = e.target;
+        if (t && t.closest && t.closest('.inline-add-unit')) setAddFormPressed(1500);
+      }, true);
+    });
+
+    ['pointerup', 'pointercancel', 'touchend'].forEach((evt) => {
+      document.addEventListener(evt, (e) => {
+        const t = e.target;
+        if (t && t.closest && t.closest('.inline-add-unit')) setAddFormPressed(700);
+      }, true);
+    });
+
+    function renderOrders(force = false) {
+      if (addFormPressed) { pendingTimerRefresh = true; return; }
+
+      const ae = document.activeElement;
+      const focusId = (ae && ae.id && ADD_INPUT_RE.test(ae.id)) ? ae.id : null;
+      document.querySelectorAll('[id^="inlineColor_"],[id^="inlineSheets_"]').forEach((el) => {
+        if (el.value !== '') addDrafts[el.id] = el.value;
+      });
+
+      renderOrdersCore(force);
+
+      Object.keys(addDrafts).forEach((id) => {
+        const el = document.getElementById(id);
+        if (el) el.value = addDrafts[id];
+      });
+      if (focusId) {
+        const el = document.getElementById(focusId);
+        if (el && document.activeElement !== el) {
+          try { el.focus({ preventScroll: true }); } catch (err) { /* ignore */ }
+        }
+      }
+    }
+
+    function renderOrdersCore(force = false) {
+      if (!force && (isAnySelectActive() || isAnyInputActive() || activeSelectOrderId || activeInputOrderId)) {
+        pendingTimerRefresh = true;
+        return;
+      }
+
+      const nowTs = Date.now();
+      const total = currentOrders.length;
+      const done = currentOrders.filter((o) => getOrderCompletionStatus(ensureOrderTiming(o, nowTs)) === 'Done').length;
+      const pending = total - done;
+
+      document.getElementById('statTotal').textContent = total;
+      document.getElementById('statDone').textContent = done;
+      document.getElementById('statPending').textContent = pending;
+
+      const filterSt = document.getElementById('filterStation').value;
+      const searchEl = document.getElementById('searchOrderInput');
+      const rawSearch = searchEl ? searchEl.value.trim().toLowerCase() : '';
+      const searchQuery = rawSearch.replace(/\s+/g, ' ');
+      const normalizedNumQuery = rawSearch.replace(/#/g, '').replace(/\s+/g, '');
+      const normalizedNameQuery = normalizeArabicForSearch(searchQuery);
+
+      const filtered = currentOrders.filter((o) => {
+        if (filterSt !== 'ALL') {
+          const targetFilterStation = normalizeStationName(filterSt);
+          const orderColors = Array.isArray(o.colors) ? o.colors : [];
+          const matchesStation = orderColors.length > 0
+            ? orderColors.some((c) => normalizeStationName(c.station) === targetFilterStation)
+            : normalizeStationName(o.station) === targetFilterStation;
+          if (!matchesStation) return false;
+        }
+
+        if (searchQuery) {
+          const orderNumNormalized = String(o.orderNumber || '').toLowerCase().replace(/#/g, '').replace(/\s+/g, '');
+          const numMatch = normalizedNumQuery.length > 0 && orderNumNormalized.includes(normalizedNumQuery);
+
+          const fullNameNormalized = normalizeArabicForSearch(o.name || '');
+          const nameMatch = normalizedNameQuery.length > 0 && fullNameNormalized.startsWith(normalizedNameQuery);
+
+          if (!numMatch && !nameMatch) return false;
+        }
+
+        return true;
+      });
+
+      const listEl = document.getElementById('ordersList');
+      if (filtered.length === 0) {
+        listEl.innerHTML = `<div class="empty-state">No orders for ${currentDate} matching current filter.</div>`;
+        return;
+      }
+
+      listEl.innerHTML = filtered.map((o) => {
+        const statusVal = getOrderCompletionStatus(o);
+        const isDone = statusVal === 'Done';
+        const activeFilterStation = (filterSt && filterSt !== 'ALL')
+          ? normalizeStationName(filterSt)
+          : normalizeStationName(isDone ? 'Storage' : (o.station || 'Receiving & Distribution'));
+        const orderStageChecked = isOrderStageDone(o, activeFilterStation);
+        const stationOpts = stations.map((s) =>
+          `<option value="${escapeHTML(s)}" ${o.station === s ? 'selected' : ''}>${escapeHTML(s)}</option>`
+        ).join('');
+
+        const orderColors = Array.isArray(o.colors) ? o.colors : [];
+        const hasColorUnits = orderColors.length > 0;
+        const isMultiColorOrder = orderColors.length > 1;
+        const completedStampText = isDone ? formatCompletionStamp(o) : '';
+
+        const visibleColors = (filterSt && filterSt !== 'ALL' && hasColorUnits)
+          ? orderColors
+              .map((c, originalIdx) => ({ c, originalIdx }))
+              .filter(({ c }) => isDone ? true : normalizeStationName(c.station) === normalizeStationName(filterSt))
+          : orderColors.map((c, originalIdx) => ({ c, originalIdx }));
+
+        const canAddColorHere = !isDone && (filterSt === 'Receiving & Distribution' || (filterSt === 'ALL' && o.station === 'Receiving & Distribution'));
+
+        const colorUnitsRowsHTML = visibleColors.length > 0
+          ? visibleColors.map(({ c, originalIdx }) => {
+              const unitStation = normalizeStationName(isDone ? 'Storage' : (c.station || o.station || 'Receiving & Distribution'));
+              const unitIsDone = computeStatusByStation(unitStation) === 'Done';
+              const activeUnitCheckStation = (filterSt && filterSt !== 'ALL') ? normalizeStationName(filterSt) : unitStation;
+              const unitStageChecked = isColorStageDone(c, activeUnitCheckStation);
+              const label = c.color ? escapeHTML(c.color) : `Color ${originalIdx + 1}`;
+              const sh = (c.sheets !== '' && c.sheets !== undefined && c.sheets !== null)
+                ? `<span><strong>Sheets:</strong> ${escapeHTML(c.sheets)}</span>`
+                : '';
+              const histArr = Array.isArray(c.stageHistory) && c.stageHistory.length > 0
+                ? c.stageHistory
+                : [unitStation];
+              const unitOpts = stations.map((s) =>
+                `<option value="${escapeHTML(s)}" ${unitStation === s ? 'selected' : ''}>${escapeHTML(s)}</option>`
+              ).join('');
+
+              return `
+                <div class="color-unit-row">
+                  <div class="color-unit-info">
+                    <div class="color-unit-label">${isMultiColorOrder ? `Color ${originalIdx + 1}: ` : ''}${label}</div>
+                    <div class="color-unit-meta">
+                      <span><strong>Station:</strong> ${escapeHTML(unitStation)}</span>
+                      ${sh}
+                      ${workerStatusBadge(c)}
+                      <span class="badge ${(unitIsDone || unitStageChecked) ? 'badge-done' : 'badge-pending'}" style="padding:2px 7px;font-size:0.7rem;">${(unitIsDone || unitStageChecked) ? 'Done' : 'Active'}</span>
+                    </div>
+                    <div class="color-unit-path"><strong>Path:</strong> ${escapeHTML(histArr.join(' -> '))}</div>
+                  </div>
+                  <div class="color-unit-controls">
+                    <label class="station-done-check" title="Mark ${escapeHTML(activeUnitCheckStation)} Done for this item">
+                      <input
+                        type="checkbox"
+                        ${unitStageChecked ? 'checked' : ''}
+                        ${isDone ? 'disabled' : ''}
+                        onchange="toggleColorStationDone('${o.id}', ${originalIdx}, '${escapeHTML(activeUnitCheckStation)}', this.checked)"
+                      />
+                      Done (${escapeHTML(activeUnitCheckStation)})
+                    </label>
+                    <select
+                      ${unitIsDone ? 'disabled' : ''}
+                      aria-label="Move ${label} to Station"
+                      onfocus="activeSelectOrderId='${o.id}'"
+                      onblur="activeSelectOrderId=null; setTimeout(flushPendingRenderIfIdle, 120);"
+                      onchange="updateColorUnitStation('${o.id}', ${originalIdx}, this.value)"
+                    >
+                      ${unitOpts}
+                    </select>
+                  </div>
+                </div>
+              `;
+            }).join('')
+          : (canAddColorHere
+              ? `<div style="font-size:0.78rem;color:#78716c;">No colors/sheets added yet. Add below in <strong>Receiving &amp; Distribution</strong>:</div>`
+              : `<div style="font-size:0.78rem;color:#78716c;">No colors/sheets at this station.</div>`);
+
+        const addUnitFormHTML = canAddColorHere
+          ? `
+            <div class="inline-add-unit">
+              <input
+                type="text"
+                id="inlineColor_${o.id}"
+                placeholder="Color / Wood type (e.g. MDF, UV)"
+                onfocus="activeInputOrderId='${o.id}'"
+                onblur="activeInputOrderId=null; setTimeout(flushPendingRenderIfIdle, 120);"
+              />
+              <input
+                type="number"
+                id="inlineSheets_${o.id}"
+                min="0"
+                step="1"
+                placeholder="Sheets"
+                onfocus="activeInputOrderId='${o.id}'"
+                onblur="activeInputOrderId=null; setTimeout(flushPendingRenderIfIdle, 120);"
+              />
+              <button
+                type="button"
+                class="btn btn-secondary"
+                style="padding:6px 10px;min-height:36px;font-size:0.8rem;"
+                onclick="addColorUnitToOrder('${o.id}')"
+              >+ Add (Receiving &amp; Distribution)</button>
+            </div>
+          `
+          : '';
+
+        const colorUnitsPanelHTML = (hasColorUnits || canAddColorHere)
+          ? `
+            <div class="color-units-panel">
+              <div class="color-units-title">Colors &amp; Sheets Breakdown</div>
+              ${colorUnitsRowsHTML}
+              ${addUnitFormHTML}
+            </div>
+          `
+          : '';
+
+        return `
+          <div class="order-item">
+            <div class="order-top">
+              <div>
+                <div class="order-name">${o.orderNumber ? `<span style="color:var(--accent-dark);margin-right:6px;">#${escapeHTML(o.orderNumber)}</span>` : ''}${escapeHTML(o.name)}</div>
+                <div class="order-meta">
+                  <span><strong>Order Station:</strong> ${escapeHTML(isDone ? 'Storage' : o.station)}</span>
+                  ${o.dueDate ? `<span><strong>Due:</strong> ${escapeHTML(o.dueDate)}</span>` : ''}
+                  ${(!hasColorUnits && o.woodType) ? `<span><strong>Color/Wood:</strong> ${escapeHTML(o.woodType)}</span>` : ''}
+                  ${(o.sheetsCount !== '' && o.sheetsCount !== undefined && o.sheetsCount !== null)
+                    ? `<span><strong>${isMultiColorOrder ? 'Total Sheets' : 'Sheets'}:</strong> ${escapeHTML(o.sheetsCount)}</span>`
+                    : ''}
+                </div>
+                ${colorUnitsPanelHTML}
+              </div>
+              <span class="badge ${isDone ? 'badge-done' : 'badge-pending'}">${escapeHTML(statusVal)}</span>
+            </div>
+            ${isDone && completedStampText ? `<div class="order-completed-stamp">Completed in Storage: ${escapeHTML(completedStampText)}</div>` : ''}
+            ${o.notes ? `<div class="order-note"><strong>Notes:</strong> ${escapeHTML(o.notes)}</div>` : ''}
+            ${renderStageBreakdownHTML(o, nowTs)}
+            <div class="order-actions">
+              <label class="station-done-check" title="${isDone ? 'Uncheck to reopen this order and edit it again' : 'Mark the whole order as finished in Storage'}">
+                <input
+                  type="checkbox"
+                  ${isDone ? 'checked' : ''}
+                  onchange="toggleOrderFinalDone('${o.id}', this.checked)"
+                />
+                Done (Storage)
+              </label>
+              <select
+                ${isDone ? 'disabled' : ''}
+                onfocus="activeSelectOrderId='${o.id}'"
+                onblur="activeSelectOrderId=null; setTimeout(flushPendingRenderIfIdle, 120);"
+                onchange="updateStation('${o.id}', this.value)"
+                title="Move Entire Order to Station"
+              >
+                ${stationOpts}
+              </select>
+              <button type="button" class="btn btn-del" onclick="deleteOrder('${o.id}')">Delete</button>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    /* ===== Selco + Horizon worker page: Selco and Horizon are two machines on the admin page, one machine here ===== */
+    const WSTAGES = ['Selco', 'Horizon'];
+    const isWUnit = (c) => WSTAGES.indexOf(normalizeStationName(c.station)) !== -1;
+
+    function fmtClock(ts) {
+      const d = new Date(Number(ts));
+      return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
+    }
+
+    function workerStatusBadge(c) {
+      if (!isWUnit(c)) return '';
+      return c.wStart
+        ? `<span class="badge badge-done" style="padding:2px 7px;font-size:0.7rem;">Running since ${fmtClock(c.wStart)}</span>`
+        : `<span class="badge badge-pending" style="padding:2px 7px;font-size:0.7rem;">Waiting for operator</span>`;
+    }
+
+    function formatColorsAndSheetsForReport(order) {
+      const orderColors = Array.isArray(order.colors) ? order.colors : [];
+      if (orderColors.length > 0) {
+        const breakdown = orderColors.map((c, idx) => {
+          const name = c.color || `Color ${idx + 1}`;
+          const sheetsTxt = (c.sheets !== '' && c.sheets !== undefined && c.sheets !== null)
+            ? ` (${c.sheets} sheets)`
+            : '';
+          const stTxt = c.station ? ` -> ${c.station}` : '';
+          const pathTxt = Array.isArray(c.stageHistory) && c.stageHistory.length > 1
+            ? ` [${c.stageHistory.join(' -> ')}]`
+            : '';
+          return `${orderColors.length > 1 ? `Color ${idx + 1}: ` : ''}${name}${sheetsTxt}${stTxt}${pathTxt}`;
+        }).join(' ; ');
+        const totalTxt = (order.sheetsCount !== '' && order.sheetsCount !== undefined && order.sheetsCount !== null)
+          ? ` | Total Sheets: ${order.sheetsCount}`
+          : '';
+        return ` | Colors/Cuts: [${breakdown}]${totalTxt}`;
+      }
+
+      const woodPart = order.woodType ? ` | Color/Wood: ${order.woodType}` : '';
+      const sheetsPart = (order.sheetsCount !== '' && order.sheetsCount !== undefined && order.sheetsCount !== null)
+        ? ` | Sheets: ${order.sheetsCount}`
+        : '';
+      return `${woodPart}${sheetsPart}`;
+    }
+
+    function buildReportText() {
+      const nowTs = Date.now();
+      const timedOrders = currentOrders.map((o) => ensureOrderTiming(o, nowTs));
+      const doneList = timedOrders.filter((o) => getOrderCompletionStatus(o) === 'Done');
+      const pendingList = timedOrders.filter((o) => getOrderCompletionStatus(o) !== 'Done');
+
+      const lines = [
+        `Kitchen Factory Report — ${currentDate} (${workspaceCode})`,
+        `Total: ${timedOrders.length} | Done (Storage): ${doneList.length} | Not Done Yet: ${pendingList.length}`,
+        ''
+      ];
+
+      lines.push(`DONE — IN STORAGE (${doneList.length}):`);
+      if (doneList.length === 0) {
+        lines.push('  (None)');
+      } else {
+        doneList.forEach((o, i) => {
+          const numPrefix = o.orderNumber ? `#${o.orderNumber} — ` : '';
+          const due = o.dueDate ? ` | Due: ${o.dueDate}` : '';
+          const colorSheetInfo = formatColorsAndSheetsForReport(o);
+          const note = o.notes ? ` | Note: ${o.notes}` : '';
+          const stamp = ` | Completed: ${formatCompletionStamp(o)}`;
+          lines.push(`  ${i + 1}. ${numPrefix}${o.name} -> Storage${due}${colorSheetInfo}${note}${stamp}`);
+        });
+      }
+
+      lines.push('');
+      lines.push(`NOT DONE YET (${pendingList.length}):`);
+      if (pendingList.length === 0) {
+        lines.push('  (None)');
+      } else {
+        pendingList.forEach((o, i) => {
+          const numPrefix = o.orderNumber ? `#${o.orderNumber} — ` : '';
+          const due = o.dueDate ? ` | Due: ${o.dueDate}` : '';
+          const colorSheetInfo = formatColorsAndSheetsForReport(o);
+          const note = o.notes ? ` | Note: ${o.notes}` : '';
+          const activeDur = formatDuration(getStageDurationMs(o, o.station, nowTs));
+          const runState = o.isTimerRunning ? 'Running' : 'Paused';
+          lines.push(`  ${i + 1}. ${numPrefix}${o.name} -> At: ${o.station} (${activeDur}, ${runState})${due}${colorSheetInfo}${note}`);
+        });
+      }
+
+      return lines.join('\n');
+    }
+
+    function openReport() {
+      document.getElementById('reportText').textContent = buildReportText();
+      document.getElementById('reportModal').classList.add('open');
+    }
+
+    function closeReport() {
+      document.getElementById('reportModal').classList.remove('open');
+    }
+
+    function copyReport() {
+      const text = buildReportText();
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      document.body.appendChild(ta);
+      ta.select();
+      try {
+        document.execCommand('copy');
+        showToast('Report copied to clipboard.');
+      } catch (e) {
+        showToast('Could not copy report.');
+      }
+      document.body.removeChild(ta);
+    }
+
+    function sendWhatsApp() {
+      const text = buildReportText();
+      const url = 'https://wa.me/?text=' + encodeURIComponent(text);
+      window.open(url, '_blank', 'noopener,noreferrer');
+    }
+
+    function buildSampleOrdersForDate(targetDate, nowTs = Date.now()) {
+      const sampleRaw = [
+        {
+          id: 'ord_1041_sample',
+          orderNumber: '1041',
+          name: 'Al-Salam Villa Kitchen',
+          station: '2 Stations',
+          dueDate: getNextDayISO(targetDate),
+          notes: 'Soft-close hinges + matte oak island panels',
+          colors: [
+            {
+              color: 'Oak Veneer 18mm',
+              sheets: 9,
+              station: 'Nesting',
+              stageHistory: ['Receiving & Distribution', 'Nesting'],
+              stageDoneStations: ['Receiving & Distribution'],
+              status: 'Not done yet'
+            },
+            {
+              color: 'Warm Cream UV',
+              sheets: 6,
+              station: '1 - Edge Banding',
+              stageHistory: ['Receiving & Distribution', 'Selco', '1 - Edge Banding'],
+              stageDoneStations: ['Receiving & Distribution', 'Selco'],
+              status: 'Not done yet'
+            }
+          ],
+          stageDurations: {
+            'Receiving & Distribution': 420000,
+            'Nesting': 950000
+          },
+          stageHistory: ['Receiving & Distribution', 'Nesting', '1 - Edge Banding'],
+          stageDoneStations: ['Receiving & Distribution'],
+          isTimerRunning: true,
+          activeStageStartedAt: nowTs - 65000,
+          status: 'Not done yet'
+        },
+        {
+          id: 'ord_1042_sample',
+          orderNumber: '1042',
+          name: 'Tariq Mansour',
+          station: 'Drilling',
+          dueDate: targetDate,
+          notes: 'Check shelf pin hole pattern on pantry unit',
+          colors: [
+            {
+              color: 'Anthracite Melamine',
+              sheets: 7,
+              station: 'Drilling',
+              stageHistory: ['Receiving & Distribution', 'Selco', 'Drilling'],
+              stageDoneStations: ['Receiving & Distribution', 'Selco'],
+              status: 'Not done yet'
+            }
+          ],
+          stageDurations: {
+            'Receiving & Distribution': 310000,
+            'Selco': 610000,
+            'Drilling': 240000
+          },
+          stageHistory: ['Receiving & Distribution', 'Selco', 'Drilling'],
+          stageDoneStations: ['Receiving & Distribution', 'Selco'],
+          isTimerRunning: false,
+          activeStageStartedAt: null,
+          status: 'Not done yet'
+        },
+        {
+          id: 'ord_1043_sample',
+          orderNumber: '1043',
+          name: 'Nadia Haddad Apartment',
+          station: 'Storage',
+          dueDate: targetDate,
+          notes: 'Packed and ready for dispatch',
+          colors: [
+            {
+              color: 'Sand Acrylic',
+              sheets: 8,
+              station: 'Storage',
+              stageHistory: ['Receiving & Distribution', 'Maxer CNC', '2 - Edge Banding', 'Storage'],
+              stageDoneStations: ['Receiving & Distribution', 'Maxer CNC', '2 - Edge Banding', 'Storage'],
+              status: 'Done'
+            }
+          ],
+          stageDurations: {
+            'Receiving & Distribution': 240000,
+            'Maxer CNC': 840000,
+            '2 - Edge Banding': 520000
+          },
+          stageHistory: ['Receiving & Distribution', 'Maxer CNC', '2 - Edge Banding', 'Storage'],
+          stageDoneStations: ['Receiving & Distribution', 'Maxer CNC', '2 - Edge Banding', 'Storage'],
+          isTimerRunning: false,
+          activeStageStartedAt: null,
+          completedAt: nowTs - 1800000,
+          completedDate: targetDate,
+          status: 'Done'
+        }
+      ];
+      return sampleRaw.map((item) => ensureOrderTiming(item, nowTs));
+    }
+
+    async function seedInitialPreviewDataIfEmpty(targetDate) {
+      if (safeLSGet(SEEDED_FLAG_KEY) === '1') return;
+      const existing = await loadDayData(targetDate);
+      if (existing.length > 0) {
+        safeLSSet(SEEDED_FLAG_KEY, '1');
+        return;
+      }
+
+      const samples = buildSampleOrdersForDate(targetDate, Date.now());
+      saveDayData(targetDate, samples, 'Loaded sample orders');
+      safeLSSet(SEEDED_FLAG_KEY, '1');
+    }
+
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'hidden') {
+        saveDayData(currentDate, currentOrders, 'Auto-saved on hide');
+      }
+    });
+
+    window.addEventListener('pagehide', () => {
+      saveDayData(currentDate, currentOrders, 'Auto-saved on exit');
+    });
+
+    (async function boot() {
+      try {
+        const roomInput = document.getElementById('workspaceCodeInput');
+        if (roomInput) roomInput.value = workspaceCode;
+        const infoEl = document.getElementById('cloudUserInfo');
+        if (infoEl) infoEl.textContent = `Room: ${workspaceCode}`;
+
+        await initDB();
+        const syncedCount = await syncAllLegacyStationsInStorage();
+        const savedLastDate = safeLSGet(LAST_DATE_KEY) || getTodayISO();
+        await seedInitialPreviewDataIfEmpty(savedLastDate);
+
+        document.getElementById('workDate').addEventListener('change', (e) => {
+          switchDate(e.target.value);
+        });
+
+        await switchDate(savedLastDate);
+
+        if (syncedCount > 0) {
+          showToast(`Synced ${syncedCount} order(s) to station names`);
+        }
+      } catch (e) {
+        console.error('Boot error:', e);
+      }
+
+      document.addEventListener('focusin', (e) => {
+        if (e.target && (e.target.tagName === 'SELECT' || e.target.tagName === 'INPUT')) {
+          pendingTimerRefresh = false;
+        }
+      });
+
+      document.addEventListener('focusout', (e) => {
+        if (e.target && (e.target.tagName === 'SELECT' || e.target.tagName === 'INPUT')) {
+          setTimeout(flushPendingRenderIfIdle, 120);
+        }
+      });
+
+      if (!timerInterval) {
+        timerInterval = setInterval(() => {
+          if (!document.hidden && currentOrders.length > 0) {
+            if (isAnySelectActive() || isAnyInputActive() || activeSelectOrderId || activeInputOrderId) {
+              pendingTimerRefresh = true;
+            } else {
+              renderOrders();
+            }
+          }
+        }, 1000);
+      }
+    })();
+  </script>
+<script>
+(function () {
+  const SYNC_URL = 'https://script.google.com/macros/s/AKfycbzyt8A_pZDd5HoZ4jn84_rH4D1O7WiEu35D52-WjXkRjxrvr5iujPy6cBUuo4qcu79O9g/exec';
+  const SYNC_KEY = '2111995subbah';
+  const META_KEY = 'kf_sync_meta_v1';
+  let meta = {}, deleted = {}, dirty = new Set(), timer = null, busy = false;
+  try { const m = JSON.parse(safeLSGet(META_KEY) || '{}'); meta = m.meta || {}; deleted = m.del || {}; } catch (e) {}
+  const persist = () => safeLSSet(META_KEY, JSON.stringify({ meta, del: deleted }));
+  const readLS = (d) => { try { return JSON.parse(safeLSGet(LS_PREFIX + d) || '[]'); } catch (e) { return []; } };
+  const cols = (o) => (o.colors || []).map((c) => JSON.stringify(c));
+  const strip = (o) => { const x = Object.assign({}, o); delete x._u; delete x._cu; return x; };
+  function kfMergeOrder(a, b) {
+  var n = (b._u || 0) >= (a._u || 0) ? b : a, o = n === b ? a : b;
+  var out = Object.assign({}, n), nc = n.colors || [], oc = o.colors || [], ncu = n._cu || [], ocu = o._cu || [];
+  var len = Math.max(nc.length, oc.length), cols = [], cu = [];
+  for (var i = 0; i < len; i++) {
+    var useO = oc[i] && (!nc[i] || (ocu[i] || 0) > (ncu[i] || 0));
+    cols.push(useO ? oc[i] : nc[i]); cu.push(useO ? (ocu[i] || 0) : (ncu[i] || 0));
+  }
+  if (len) out.colors = cols;
+  out._cu = cu; out._u = Math.max(a._u || 0, b._u || 0);
+  return out;
+}
+function kfMerge(state, inc) {
+  state.days = state.days || {}; state.deleted = state.deleted || {};
+  Object.keys(inc.deleted || {}).forEach(function (k) { state.deleted[k] = Math.max(state.deleted[k] || 0, inc.deleted[k]); });
+  Object.keys(inc.days || {}).forEach(function (d) {
+    var by = {}; (state.days[d] || []).forEach(function (o) { by[o.id] = o; });
+    inc.days[d].forEach(function (o) { by[o.id] = by[o.id] ? kfMergeOrder(by[o.id], o) : o; });
+    state.days[d] = Object.keys(by).map(function (k) { return by[k]; });
+  });
+  Object.keys(state.days).forEach(function (d) {
+    state.days[d] = state.days[d].filter(function (o) { var t = state.deleted[d + '|' + o.id]; return !(t && t >= (o._u || 0)); });
+  });
+  return state;
+}
+
+  function stamp(d, base) {
+    const now = Date.now(), m = (meta[d] = meta[d] || {}), seen = {};
+    readLS(d).forEach((o) => {
+      seen[o.id] = 1; const h = JSON.stringify(o), ch = cols(o), e = m[o.id];
+      if (!e) m[o.id] = { u: base || now, cu: ch.map(() => base || now), h, ch };
+      else if (e.h !== h) { e.cu = ch.map((x, i) => x === (e.ch || [])[i] ? (e.cu[i] || 0) : now); e.u = now; e.h = h; e.ch = ch; }
+    });
+    Object.keys(m).forEach((id) => { if (!seen[id]) { deleted[d + '|' + id] = now; delete m[id]; } });
+    persist(); dirty.add(d);
+  }
+  const origSave = saveDayData;
+  saveDayData = function (d, o, r) { origSave(d, o, r); try { stamp(d); schedule(); } catch (e) { console.error(e); } };
+  function schedule() { clearTimeout(timer); timer = setTimeout(sync, 1200); }
+  const status = (t) => { try { setSaveStatus(t); } catch (e) {} };
+  async function call(body) {
+    const url = SYNC_URL + '?key=' + encodeURIComponent(SYNC_KEY) + '&room=' + encodeURIComponent(workspaceCode);
+    const res = body
+      ? await fetch(SYNC_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(Object.assign({ key: SYNC_KEY, room: workspaceCode }, body)) })
+      : await fetch(url);
+    const j = await res.json(); if (!j.ok) throw new Error(j.error || 'sync failed'); return j.state;
+  }
+  async function sync() {
+    if (!SYNC_URL || busy) return; busy = true;
+    try {
+      const sent = Array.from(dirty), days = {};
+      sent.forEach((d) => { days[d] = readLS(d).map((o) => Object.assign({}, o, { _u: (meta[d][o.id] || {}).u || 1, _cu: (meta[d][o.id] || {}).cu || [] })); });
+      const state = await call(sent.length ? { days, deleted } : null);
+      sent.forEach((d) => dirty.delete(d));
+      await applyState(state);
+      status('Synced ✓ · Google Drive (' + workspaceCode + ') · ' + new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' }));
+    } catch (e) { status('Offline · will retry (' + e.message + ')'); }
+    busy = false;
+  }
+  async function applyState(state) {
+    let touchedCurrent = false;
+    Object.keys(deleted).forEach((k) => { deleted[k] = Math.max(deleted[k], (state.deleted || {})[k] || 0); });
+    Object.keys(state.deleted || {}).forEach((k) => { deleted[k] = Math.max(deleted[k] || 0, state.deleted[k]); });
+    for (const d of Object.keys(state.days || {})) {
+      const m = (meta[d] = meta[d] || {}), local = readLS(d);
+      const withMeta = local.map((o) => Object.assign({}, o, { _u: (m[o.id] || {}).u || 1, _cu: (m[o.id] || {}).cu || [] }));
+      const merged = kfMerge({ days: { [d]: withMeta }, deleted: Object.assign({}, deleted) }, { days: { [d]: state.days[d] }, deleted: state.deleted || {} }).days[d];
+      if (JSON.stringify(merged.map(strip)) === JSON.stringify(local.map(strip))) { merged.forEach((o) => { m[o.id] = Object.assign(m[o.id] || {}, { u: o._u, cu: o._cu }); }); continue; }
+      origSave(d, merged.map(strip), 'Synced');
+      const stored = readLS(d), byId = {}; merged.forEach((o) => (byId[o.id] = o));
+      Object.keys(m).forEach((id) => { if (!stored.find((o) => o.id === id)) delete m[id]; });
+      stored.forEach((o) => { const s = byId[o.id] || {}; m[o.id] = { u: s._u || 1, cu: s._cu || [], h: JSON.stringify(o), ch: cols(o) }; });
+      if (d === currentDate) touchedCurrent = true;
+    }
+    persist();
+    if (touchedCurrent) {
+      currentOrders = await loadDayData(currentDate);
+      if (isAnySelectActive() || isAnyInputActive()) pendingTimerRefresh = true; else renderOrders(true);
+    }
+  }
+  function init() {
+    if (!SYNC_URL) { status('Local mode · Google Drive sync not configured'); return; }
+    Object.keys(localStorage).filter((k) => k.indexOf(LS_PREFIX) === 0).forEach((k) => { const d = k.slice(LS_PREFIX.length); if (!meta[d]) stamp(d, 1); else dirty.add(d); });
+    sync(); setInterval(sync, 10000);
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) sync(); });
+  }
+  const wait = setInterval(() => { if (currentDate) { clearInterval(wait); init(); } }, 500);
+})();
+</script>
+</body>
+</html>
