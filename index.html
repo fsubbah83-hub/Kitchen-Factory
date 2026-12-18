@@ -1772,7 +1772,7 @@
       currentOrders.unshift(ensureOrderTiming({
         id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
         orderNumber,
-        name: name || orderNumber,
+        name: name,
         station,
         dueDate: dueDate || '',
         colors: orderInfo.colors,
@@ -1837,7 +1837,7 @@
 
       const colorsArr = Array.isArray(normalized.colors) ? normalized.colors.map((c) => ({ ...c })) : [];
       const newUnit = {
-        color: colorVal || `Color ${colorsArr.length + 1}`,
+        color: colorVal,
         sheets: sheetsVal,
         station: targetStation,
         stageHistory: [targetStation],
@@ -1862,7 +1862,7 @@
       currentOrders[idx] = normalized;
       saveDayData(currentDate, currentOrders, `Added ${newUnit.color} (${targetStation})`);
       renderOrders(true);
-      showToast(`Added "${newUnit.color}" in ${targetStation}`);
+      showToast(`Added "${newUnit.color || 'item'}" in ${targetStation}`);
     }
 
     function updateStation(orderId, newStation) {
@@ -2662,116 +2662,27 @@
       window.open(url, '_blank', 'noopener,noreferrer');
     }
 
-    function buildSampleOrdersForDate(targetDate, nowTs = Date.now()) {
-      const sampleRaw = [
-        {
-          id: 'ord_1041_sample',
-          orderNumber: '1041',
-          name: 'Al-Salam Villa Kitchen',
-          station: '2 Stations',
-          dueDate: getNextDayISO(targetDate),
-          notes: 'Soft-close hinges + matte oak island panels',
-          colors: [
-            {
-              color: 'Oak Veneer 18mm',
-              sheets: 9,
-              station: 'Nesting',
-              stageHistory: ['Receiving & Distribution', 'Nesting'],
-              stageDoneStations: ['Receiving & Distribution'],
-              status: 'Not done yet'
-            },
-            {
-              color: 'Warm Cream UV',
-              sheets: 6,
-              station: '1 - Edge Banding',
-              stageHistory: ['Receiving & Distribution', 'Selco', '1 - Edge Banding'],
-              stageDoneStations: ['Receiving & Distribution', 'Selco'],
-              status: 'Not done yet'
-            }
-          ],
-          stageDurations: {
-            'Receiving & Distribution': 420000,
-            'Nesting': 950000
-          },
-          stageHistory: ['Receiving & Distribution', 'Nesting', '1 - Edge Banding'],
-          stageDoneStations: ['Receiving & Distribution'],
-          isTimerRunning: true,
-          activeStageStartedAt: nowTs - 65000,
-          status: 'Not done yet'
-        },
-        {
-          id: 'ord_1042_sample',
-          orderNumber: '1042',
-          name: 'Tariq Mansour',
-          station: 'Drilling',
-          dueDate: targetDate,
-          notes: 'Check shelf pin hole pattern on pantry unit',
-          colors: [
-            {
-              color: 'Anthracite Melamine',
-              sheets: 7,
-              station: 'Drilling',
-              stageHistory: ['Receiving & Distribution', 'Selco', 'Drilling'],
-              stageDoneStations: ['Receiving & Distribution', 'Selco'],
-              status: 'Not done yet'
-            }
-          ],
-          stageDurations: {
-            'Receiving & Distribution': 310000,
-            'Selco': 610000,
-            'Drilling': 240000
-          },
-          stageHistory: ['Receiving & Distribution', 'Selco', 'Drilling'],
-          stageDoneStations: ['Receiving & Distribution', 'Selco'],
-          isTimerRunning: false,
-          activeStageStartedAt: null,
-          status: 'Not done yet'
-        },
-        {
-          id: 'ord_1043_sample',
-          orderNumber: '1043',
-          name: 'Nadia Haddad Apartment',
-          station: 'Storage',
-          dueDate: targetDate,
-          notes: 'Packed and ready for dispatch',
-          colors: [
-            {
-              color: 'Sand Acrylic',
-              sheets: 8,
-              station: 'Storage',
-              stageHistory: ['Receiving & Distribution', 'Maxer CNC', '2 - Edge Banding', 'Storage'],
-              stageDoneStations: ['Receiving & Distribution', 'Maxer CNC', '2 - Edge Banding', 'Storage'],
-              status: 'Done'
-            }
-          ],
-          stageDurations: {
-            'Receiving & Distribution': 240000,
-            'Maxer CNC': 840000,
-            '2 - Edge Banding': 520000
-          },
-          stageHistory: ['Receiving & Distribution', 'Maxer CNC', '2 - Edge Banding', 'Storage'],
-          stageDoneStations: ['Receiving & Distribution', 'Maxer CNC', '2 - Edge Banding', 'Storage'],
-          isTimerRunning: false,
-          activeStageStartedAt: null,
-          completedAt: nowTs - 1800000,
-          completedDate: targetDate,
-          status: 'Done'
-        }
-      ];
-      return sampleRaw.map((item) => ensureOrderTiming(item, nowTs));
-    }
-
-    async function seedInitialPreviewDataIfEmpty(targetDate) {
-      if (safeLSGet(SEEDED_FLAG_KEY) === '1') return;
-      const existing = await loadDayData(targetDate);
-      if (existing.length > 0) {
-        safeLSSet(SEEDED_FLAG_KEY, '1');
-        return;
+    /* The tracker never creates orders by itself. Old built-in sample orders (ids ord_1041/1042/1043_sample and their roll-overs)
+       are removed from this device and the server is told to forget them. */
+    const SAMPLE_ID_RE = /^ord_104[123]_sample/;
+    async function purgeSampleOrders() {
+      const dates = await getAllSavedDates();
+      let removed = 0;
+      for (const d of dates) {
+        const orders = await loadDayData(d);
+        if (!Array.isArray(orders) || !orders.some((o) => SAMPLE_ID_RE.test(String(o && o.id)))) continue;
+        const keep = [];
+        orders.forEach((o) => {
+          if (SAMPLE_ID_RE.test(String(o && o.id))) {
+            removed++;
+            if (window.kfForget) window.kfForget(d, o.id);
+          } else {
+            keep.push(o);
+          }
+        });
+        saveDayData(d, keep, 'Removed sample orders');
       }
-
-      const samples = buildSampleOrdersForDate(targetDate, Date.now());
-      saveDayData(targetDate, samples, 'Loaded sample orders');
-      safeLSSet(SEEDED_FLAG_KEY, '1');
+      return removed;
     }
 
     document.addEventListener('visibilitychange', () => {
@@ -2792,9 +2703,10 @@
         if (infoEl) infoEl.textContent = `Room: ${workspaceCode}`;
 
         await initDB();
+        await purgeSampleOrders();
         const syncedCount = await syncAllLegacyStationsInStorage();
         const savedLastDate = safeLSGet(LAST_DATE_KEY) || getTodayISO();
-        await seedInitialPreviewDataIfEmpty(savedLastDate);
+        
 
         document.getElementById('workDate').addEventListener('change', (e) => {
           switchDate(e.target.value);
@@ -2842,6 +2754,8 @@
   let meta = {}, deleted = {}, dirty = new Set(), timer = null, busy = false;
   try { const m = JSON.parse(safeLSGet(META_KEY) || '{}'); meta = m.meta || {}; deleted = m.del || {}; } catch (e) {}
   const persist = () => safeLSSet(META_KEY, JSON.stringify({ meta, del: deleted }));
+  function kfForget(d, id) { meta[d] = meta[d] || {}; deleted[d + '|' + id] = Date.now(); delete meta[d][id]; persist(); dirty.add(d); }
+  window.kfForget = kfForget;
   const readLS = (d) => { try { return JSON.parse(safeLSGet(LS_PREFIX + d) || '[]'); } catch (e) { return []; } };
   const cols = (o) => (o.colors || []).map((c) => JSON.stringify(c));
   const strip = (o) => { const x = Object.assign({}, o); delete x._u; delete x._cu; return x; };
@@ -2906,6 +2820,10 @@ function kfMerge(state, inc) {
   }
   async function applyState(state) {
     let touchedCurrent = false;
+    // never accept the old built-in sample orders from the server: drop them and tell the server to forget them
+    Object.keys(state.days || {}).forEach((d) => {
+      state.days[d] = (state.days[d] || []).filter((o) => { if (SAMPLE_ID_RE.test(String(o && o.id))) { kfForget(d, o.id); return false; } return true; });
+    });
     Object.keys(deleted).forEach((k) => { deleted[k] = Math.max(deleted[k], (state.deleted || {})[k] || 0); });
     Object.keys(state.deleted || {}).forEach((k) => { deleted[k] = Math.max(deleted[k] || 0, state.deleted[k]); });
     for (const d of Object.keys(state.days || {})) {
